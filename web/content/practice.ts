@@ -928,6 +928,26 @@ Unlike many forms of pollution, light pollution is relatively easy to reduce. La
     ],
   },
   {
+    id: "practice-writing-ageing-population",
+    section: "writing",
+    kind: "exercise",
+    order: 12,
+    courseIds: WS,
+    free: false,
+    title: "Task 2: an ageing population",
+    active: true,
+    durations: { light: 40, full: 40 },
+    writing: [
+      {
+        id: "task2",
+        light: true,
+        minWords: 250,
+        prompt:
+          "In many countries, the proportion of older people in the population is steadily increasing.\n\nDo the advantages of this development outweigh the disadvantages?\n\nGive reasons for your answer and include any relevant examples from your own knowledge or experience.",
+      },
+    ],
+  },
+  {
     id: "practice-speaking-hometown",
     section: "speaking",
     kind: "exercise",

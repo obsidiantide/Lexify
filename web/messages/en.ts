@@ -540,6 +540,16 @@ const en = {
     practiceCount: "Practice tests: {n}",
     improveTitle: "What to improve",
     improveEmpty: "Nothing urgent. Keep practising to keep your bands moving.",
+    streak: {
+      title: "Study streak",
+      best: "Best: {n}.",
+      activeToday: "You studied today. Come back tomorrow to keep it going.",
+      atRisk: "Study today to keep your streak: finish a lesson or submit a test.",
+      none: "Finish a lesson or submit a test to start a streak.",
+      weekLabel: "Last seven days",
+      dayActive: "studied",
+      dayMissed: "no study",
+    },
     tips: {
       diagnostic: "Take the free diagnostic to get a starting band for every skill.",
       weakest: "{skill} is your lowest skill (band {band}). Give it most of your study time this week.",

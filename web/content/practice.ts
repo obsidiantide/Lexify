@@ -1236,6 +1236,52 @@ Unlike many forms of pollution, light pollution is relatively easy to reduce. La
       },
     ],
   },
+  {
+    id: "practice-speaking-environment",
+    section: "speaking",
+    kind: "exercise",
+    order: 9,
+    courseIds: WS,
+    free: false,
+    title: "Parts 1–3: nature and the environment",
+    active: true,
+    durations: { light: 4, full: 13 },
+    speaking: [
+      {
+        part: 1,
+        light: true,
+        answerSeconds: 40,
+        questions: [
+          "Do you enjoy spending time outdoors?",
+          "Is there a park or a green space near where you live?",
+          "What do you do to save energy at home?",
+          "Has the weather where you live changed since you were a child?",
+        ],
+      },
+      {
+        part: 2,
+        light: false,
+        prepSeconds: 60,
+        answerSeconds: 120,
+        questions: ["Describe a natural place you have visited and enjoyed."],
+        cueCard: {
+          topic: "Describe a natural place you have visited and enjoyed.",
+          bullets: ["where it is", "when you went there and who with", "what you did there", "and explain why you enjoyed it."],
+        },
+      },
+      {
+        part: 3,
+        light: false,
+        answerSeconds: 60,
+        questions: [
+          "Why do some people care more about the environment than others?",
+          "Should governments or individuals be mainly responsible for protecting nature?",
+          "Do you think children learn enough about the environment at school?",
+          "Will people in the future live closer to nature or further from it?",
+        ],
+      },
+    ],
+  },
 ];
 
 /** Mock id per diagnostic task: mock-<section>-<n>, numbered in pool order within each section. */

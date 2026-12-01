@@ -542,6 +542,16 @@ const az: Messages = {
     practiceCount: "Təcrübə testləri: {n}",
     improveTitle: "Nəyi yaxşılaşdırmalı",
     improveEmpty: "Təcili heç nə yoxdur. Ballarının artması üçün məşq etməyə davam et.",
+    streak: {
+      title: "Dərs seriyası",
+      best: "Rekord: {n}.",
+      activeToday: "Bu gün artıq məşğul olmusan. Seriyanı davam etdirmək üçün sabah qayıt.",
+      atRisk: "Seriyanı qorumaq üçün bu gün məşğul ol: bir dərsi bitir və ya test göndər.",
+      none: "Seriyaya başlamaq üçün bir dərsi bitir və ya test göndər.",
+      weekLabel: "Son yeddi gün",
+      dayActive: "məşğul olub",
+      dayMissed: "məşğələ yoxdur",
+    },
     tips: {
       diagnostic: "Hər bacarıq üzrə başlanğıc balını öyrənmək üçün pulsuz diaqnostikadan keç.",
       weakest: "{skill} ən zəif bacarığındır ({band} bal). Bu həftə vaxtının çoxunu ona ayır.",

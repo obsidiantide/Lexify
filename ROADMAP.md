@@ -17,7 +17,7 @@ Lexify is an AI-powered language learning ecosystem combining a Telegram Mini Ap
 - [x] **Viral Referral Engine**: Deep-linked `/start ref_123` referral links with custom invitation messages.
 - [ ] **Web Speech Audio Engine**: 1-click native audio pronunciation for vocabulary in Web & Telegram.
 - [x] **SM-2 Algorithm Enhancement**: Vocabulary quiz reviews scheduled with SM-2 (`easiness_factor`, `interval_days`, `repetitions`), answers graded 0–5. Collocation reviews still use fixed intervals.
-- [ ] **Streak Protection & Achievement Badges**: Gamified milestones (7-day streak, 100 mastered words, IELTS Scholar).
+- [ ] **Streak Protection & Achievement Badges**: Gamified milestones (7-day streak, 100 mastered words, IELTS Scholar). Web study streak (current, best, last seven days, a grace period until midnight) is live in the cabinet; achievement badges remain.
 - [ ] **Social Share Cards**: Dynamic OG image generator for sharing quiz scores and essay band results on social media.
 
 ---

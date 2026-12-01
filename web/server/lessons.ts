@@ -7,9 +7,18 @@ import { db } from "./firebase-admin";
 /** users/{uid}/private/lessons: lesson ids the user marked as done. Server only. */
 const doneRef = (uid: string) => db().doc(`users/${uid}/private/lessons`);
 
+/** Done lesson ids and when each was marked done (ms), from one read. */
+export async function lessonProgress(uid: string): Promise<{ done: Set<string>; doneAt: number[] }> {
+  const data = (await doneRef(uid).get()).data() as { done?: Record<string, Timestamp | null> } | undefined;
+  const entries = Object.entries(data?.done ?? {});
+  return {
+    done: new Set(entries.map(([id]) => id)),
+    doneAt: entries.flatMap(([, at]) => (at && typeof at.toMillis === "function" ? [at.toMillis()] : [])),
+  };
+}
+
 export async function completedLessons(uid: string): Promise<Set<string>> {
-  const data = (await doneRef(uid).get()).data() as { done?: Record<string, Timestamp> } | undefined;
-  return new Set(Object.keys(data?.done ?? {}));
+  return (await lessonProgress(uid)).done;
 }
 
 export async function setLessonDone(uid: string, lessonId: string, done: boolean) {

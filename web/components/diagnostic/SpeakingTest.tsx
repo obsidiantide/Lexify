@@ -8,6 +8,7 @@ import { useI18n } from "@/components/i18n";
 import { ApiError, errorText, postJson } from "@/lib/api-client";
 import type { DiagnosticTask, SpeakingPart } from "@/lib/diagnostic/types";
 import { fmt } from "@/lib/i18n/format";
+import { speakInBrowser, stopSpeaking } from "@/lib/speech";
 import { TestShell, type TestUrls } from "./TestShell";
 import { formatClock } from "./useCountdown";
 
@@ -68,15 +69,6 @@ function LevelMeter({ level }: { level: number }) {
       ))}
     </div>
   );
-}
-
-function speak(text: string) {
-  if (!("speechSynthesis" in window)) return;
-  window.speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "en-GB";
-  u.rate = 0.95;
-  window.speechSynthesis.speak(u);
 }
 
 export function SpeakingTest({ task, attemptId, done, urls }: { task: DiagnosticTask; attemptId: string; done: string[]; urls: TestUrls }) {
@@ -176,7 +168,7 @@ export function SpeakingTest({ task, attemptId, done, urls }: { task: Diagnostic
 
   function startRecording(item: Item) {
     if (!stream) return;
-    window.speechSynthesis?.cancel();
+    stopSpeaking();
     const rec = new MediaRecorder(stream, { mimeType: pickMime() || undefined });
     const chunks: Blob[] = [];
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
@@ -341,7 +333,7 @@ export function SpeakingTest({ task, attemptId, done, urls }: { task: Diagnostic
             <p className="mt-4 font-display text-2xl font-semibold leading-snug">{step.item.part.cueCard?.topic ?? step.item.question}</p>
             {step.kind === "question" ? (
               <div className="mt-8 flex flex-col gap-2 sm:flex-row">
-                <button onClick={() => speak(step.item.question)} className="btn-ghost flex-1">
+                <button onClick={() => speakInBrowser(step.item.question, { rate: 0.95 })} className="btn-ghost flex-1">
                   <Volume2 className="h-4 w-4" /> {s.listen}
                 </button>
                 <button onClick={() => startRecording(step.item)} className="btn-primary flex-1">

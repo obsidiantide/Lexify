@@ -540,6 +540,23 @@ const en = {
     practiceCount: "Practice tests: {n}",
     improveTitle: "What to improve",
     improveEmpty: "Nothing urgent. Keep practising to keep your bands moving.",
+    achievements: {
+      title: "Achievements",
+      count: "{earned} of {total} earned",
+      next: "Next badge: {title} ({progress}).",
+      allDone: "You have earned every badge. Impressive work!",
+      earned: "Earned",
+      items: {
+        firstLesson: { title: "First step", desc: "Finish your first lesson." },
+        diagnostic: { title: "Know your level", desc: "Get a diagnostic band in all four skills." },
+        streak7: { title: "Week on fire", desc: "Study seven days in a row." },
+        lessons10: { title: "Bookworm", desc: "Finish ten lessons." },
+        allRounder: { title: "All-rounder", desc: "Do practice tests in all four skills." },
+        tests10: { title: "Test taker", desc: "Get ten tests scored." },
+        streak30: { title: "Unstoppable", desc: "Study thirty days in a row." },
+        scholar: { title: "IELTS Scholar", desc: "Reach an overall band of 7.0." },
+      },
+    },
     streak: {
       title: "Study streak",
       best: "Best: {n}.",

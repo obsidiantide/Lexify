@@ -4,6 +4,7 @@ import { SKILLS, type LessonMeta, type Skill } from "@/lib/types";
 import { activeAccess } from "./access";
 import { getCourses } from "./content";
 import { buildInsights, buildTips } from "./insights";
+import { computeAchievements } from "@/lib/achievements";
 import { computeStreak } from "@/lib/streak";
 import { lessonProgress, lessonsForCabinet } from "./lessons";
 import { userAttempts } from "./practice/service";
@@ -36,6 +37,14 @@ export async function loadCabinet(uid: string, locale: Locale) {
     Date.now(),
   );
   const diagnosticDone = SKILLS.every((s) => insights.skills[s].diagnostic != null);
+  const achievements = computeAchievements({
+    lessonsDone: done.size,
+    testsScored: SKILLS.reduce((n, s) => n + insights.skills[s].history.length, 0),
+    diagnosticSkills: SKILLS.filter((s) => insights.skills[s].diagnostic != null).length,
+    skillsPractised: SKILLS.filter((s) => insights.skills[s].practiceCount > 0).length,
+    bestStreak: streak.best,
+    overallBand: insights.overall,
+  });
   return {
     attempts,
     access,
@@ -44,6 +53,7 @@ export async function loadCabinet(uid: string, locale: Locale) {
     done,
     insights,
     streak,
+    achievements,
     nextLesson,
     tips: (only?: Skill) => buildTips(insights, { diagnosticDone, nextLesson, only }),
     courseTitle: (id: string) => pick(courses.find((c) => c.id === id)?.title, locale) || id,

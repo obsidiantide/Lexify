@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ListenSelection } from "@/components/ListenSelection";
 import { Markdown } from "@/components/Markdown";
 import { SkillIcon } from "@/components/SkillIcon";
 import { skillColor } from "@/lib/band";
@@ -45,7 +46,9 @@ export default async function PreviewLessonPage({ params }: PageProps<"/[locale]
       <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight sm:text-4xl">{pick(lesson.title, locale)}</h1>
       <p className="mt-3 text-lg text-muted">{pick(lesson.summary, locale)}</p>
       <div className="card mt-8 p-6 sm:p-8">
-        <Markdown>{lesson.body}</Markdown>
+        <ListenSelection>
+              <Markdown>{lesson.body}</Markdown>
+            </ListenSelection>
       </div>
       <div className="mt-8 flex flex-col gap-3 sm:flex-row">
         <Link href={`/${locale}/welcome/diagnostic`} className="btn-primary btn-lg">

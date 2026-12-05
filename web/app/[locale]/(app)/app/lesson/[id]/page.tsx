@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, Lock } from "lucide-react";
 import { LessonDone } from "@/components/cabinet/LessonDone";
+import { ListenSelection } from "@/components/ListenSelection";
 import { Markdown } from "@/components/Markdown";
 import { SkillIcon } from "@/components/SkillIcon";
 import { skillColor } from "@/lib/band";
@@ -62,7 +63,9 @@ export default async function LessonPage({ params }: PageProps<"/[locale]/app/le
       ) : (
         <>
           <div className="card mt-8 p-6 sm:p-8">
-            <Markdown>{result.lesson.body}</Markdown>
+            <ListenSelection>
+              <Markdown>{result.lesson.body}</Markdown>
+            </ListenSelection>
           </div>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <LessonDone lessonId={lesson.id} initial={done.has(lesson.id)} />

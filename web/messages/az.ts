@@ -169,6 +169,11 @@ const az: Messages = {
     guarantee: "7 günlük pulun geri qaytarılması zəmanəti",
     oneTime: "Birdəfəlik ödəniş, avtomatik yenilənmə yoxdur",
   },
+  listen: {
+    button: "Dinlə",
+    stop: "Dayan",
+    hint: "Tələffüzü eşitmək üçün dərsdə söz və ya cümləni seçin.",
+  },
   preview: {
     eyebrow: "Demo",
     title: "Qeydiyyatdan əvvəl içəri bax",

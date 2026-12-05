@@ -167,6 +167,11 @@ const en = {
     guarantee: "7-day money-back guarantee",
     oneTime: "One-time payment, no auto-renewal",
   },
+  listen: {
+    button: "Listen",
+    stop: "Stop",
+    hint: "Select a word or sentence in the lesson to hear how it sounds.",
+  },
   preview: {
     eyebrow: "Demo",
     title: "Look inside before you sign up",

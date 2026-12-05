@@ -28,6 +28,8 @@ export type Attempt = {
   band?: number;
   voidReason?: string;
   scoringError?: string;
+  /** shares/{id} of the public share link, while the owner shares this result. */
+  shareId?: string;
 };
 
 /** What differs between diagnostic and practice attempts: where tasks come from and what else to update. */

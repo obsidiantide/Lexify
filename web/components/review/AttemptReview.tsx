@@ -5,6 +5,7 @@ import { BarChart } from "@/components/charts/BarChart";
 import { BarList } from "@/components/charts/BarList";
 import { CriteriaGrid, MarkedEssay, StrengthsTips } from "@/components/review/Feedback";
 import { PrintButton } from "@/components/review/PrintButton";
+import { ShareButton } from "@/components/review/ShareButton";
 import { SkillIcon } from "@/components/SkillIcon";
 import { skillColor } from "@/lib/band";
 import { questionsOf, type DiagnosticTask } from "@/lib/diagnostic/types";
@@ -21,6 +22,7 @@ export function AttemptReview({
   back,
   label,
   inCabinet = false,
+  share,
 }: {
   attempt: Attempt;
   /** The task with transcripts kept (the test is over). */
@@ -31,6 +33,8 @@ export function AttemptReview({
   label: string;
   /** Inside the cabinet shell, which already provides the page padding. */
   inCabinet?: boolean;
+  /** Shows the share button: the attempt id and the page locale for the link. */
+  share?: { attemptId: string; locale: string };
 }) {
   const section = attempt.section;
   const r = m.diag.reviewPage;
@@ -46,7 +50,10 @@ export function AttemptReview({
         <Link href={back.href} className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-ink">
           <ArrowLeft className="h-4 w-4" /> {back.label}
         </Link>
-        {section === "writing" && <PrintButton label={r.exportPdf} />}
+        <div className="flex items-start gap-2">
+          {share && typeof attempt.band === "number" && <ShareButton attemptId={share.attemptId} locale={share.locale} initialId={attempt.shareId} labels={m.share} />}
+          {section === "writing" && <PrintButton label={r.exportPdf} />}
+        </div>
       </div>
 
       <header className="mt-6 flex flex-col gap-6 sm:flex-row sm:items-center">

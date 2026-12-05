@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import "../globals.css";
 import { Analytics } from "@/components/Analytics";
 import { I18nProvider } from "@/components/i18n";
+import { ServiceWorker } from "@/components/ServiceWorker";
 import { isLocale, locales } from "@/lib/i18n/config";
 import { getMessages } from "@/lib/i18n/messages";
 import { SITE_URL } from "@/lib/site";
@@ -52,6 +53,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[lo
           {children}
         </I18nProvider>
         <Analytics />
+        <ServiceWorker />
       </body>
     </html>
   );

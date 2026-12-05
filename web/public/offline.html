@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="az">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Lexify · Offline</title>
+    <style>
+      body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 16px; background: #faf7f1; color: #0f1b3d; font-family: system-ui, sans-serif; text-align: center; }
+      main { max-width: 32rem; }
+      h1 { font-size: 22px; margin: 0; }
+      p { color: #5d667a; }
+      ul { list-style: none; padding: 0; margin: 24px 0 0; text-align: left; }
+      li a { display: block; padding: 12px 16px; margin-top: 8px; border-radius: 12px; background: #fff; color: inherit; font-weight: 600; text-decoration: none; box-shadow: 0 1px 2px rgb(15 27 61 / 0.08); }
+      button { margin-top: 16px; padding: 10px 20px; border-radius: 999px; border: 0; background: #0f1b3d; color: #fff; font-weight: 600; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>İnternet yoxdur · You are offline · Нет подключения</h1>
+      <p>Lexify</p>
+      <section id="saved" hidden>
+        <p>Açdığınız dərslər · Lessons you have opened · Открытые вами уроки</p>
+        <ul id="lessons"></ul>
+      </section>
+      <button type="button" onclick="location.reload()">Yenidən · Try again · Ещё раз</button>
+    </main>
+    <script>
+      // Lists the lessons the service worker has saved (see /sw.js), newest first.
+      (async () => {
+        if (!("caches" in window)) return;
+        const names = (await caches.keys()).filter((n) => n.startsWith("lexify-lessons-"));
+        const items = [];
+        for (const name of names) {
+          const cache = await caches.open(name);
+          for (const request of await cache.keys()) {
+            const response = await cache.match(request);
+            const html = response ? await response.text() : "";
+            const doc = new DOMParser().parseFromString(html, "text/html");
+            const title = (doc.title || new URL(request.url).pathname).replace(/ · Lexify$/, "");
+            items.push({ href: new URL(request.url).pathname, title });
+          }
+        }
+        if (!items.length) return;
+        const list = document.getElementById("lessons");
+        for (const { href, title } of items.reverse()) {
+          const a = document.createElement("a");
+          a.href = href;
+          a.textContent = title;
+          const li = document.createElement("li");
+          li.append(a);
+          list.append(li);
+        }
+        document.getElementById("saved").hidden = false;
+      })();
+    </script>
+  </body>
+</html>

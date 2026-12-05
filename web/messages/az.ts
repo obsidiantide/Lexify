@@ -547,6 +547,23 @@ const az: Messages = {
     practiceCount: "Təcrübə testləri: {n}",
     improveTitle: "Nəyi yaxşılaşdırmalı",
     improveEmpty: "Təcili heç nə yoxdur. Ballarının artması üçün məşq etməyə davam et.",
+    achievements: {
+      title: "Nailiyyətlər",
+      count: "{total} nişandan {earned} qazanılıb",
+      next: "Növbəti nişan: {title} ({progress}).",
+      allDone: "Bütün nişanları qazanmısan. Əla iş!",
+      earned: "Qazanılıb",
+      items: {
+        firstLesson: { title: "İlk addım", desc: "İlk dərsini bitir." },
+        diagnostic: { title: "Səviyyəni bil", desc: "Dörd bacarığın hamısından diaqnostika balı al." },
+        streak7: { title: "Alovlu həftə", desc: "Yeddi gün ardıcıl məşğul ol." },
+        lessons10: { title: "Kitabsevər", desc: "On dərsi bitir." },
+        allRounder: { title: "Universal", desc: "Dörd bacarığın hamısından praktika testi et." },
+        tests10: { title: "Təcrübəli imtahançı", desc: "On test üçün bal al." },
+        streak30: { title: "Dayanmadan", desc: "Otuz gün ardıcıl məşğul ol." },
+        scholar: { title: "IELTS Scholar", desc: "Ümumi 7.0 bala çat." },
+      },
+    },
     streak: {
       title: "Dərs seriyası",
       best: "Rekord: {n}.",

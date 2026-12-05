@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowRight, Gift, Sparkles } from "lucide-react";
 import { BandRing } from "@/components/charts/BandRing";
 import { LineChart } from "@/components/charts/LineChart";
+import { AchievementsCard } from "@/components/cabinet/AchievementsCard";
 import { StreakCard } from "@/components/cabinet/StreakCard";
 import { Tips } from "@/components/cabinet/Tips";
 import { SkillIcon } from "@/components/SkillIcon";
@@ -59,6 +60,7 @@ export default async function CabinetPage({ params }: PageProps<"/[locale]/app">
       )}
 
       <StreakCard streak={data.streak} m={m} locale={locale} />
+      <AchievementsCard achievements={data.achievements} m={m} />
 
       <div className="grid gap-5 lg:grid-cols-[320px_1fr] [&>*]:min-w-0">
         <section className="card flex flex-col items-center p-6 text-center">

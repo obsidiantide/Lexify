@@ -328,6 +328,7 @@ const en = {
       saveFailed: "Not saved. Check your connection.",
       timeUp: "Time is up. Submitting your answers…",
       submitting: "Submitting…",
+      waitingForConnection: "No connection. Your answers are kept on this device; sending them when the connection returns…",
       wordLimit: "No more than {n} {words}",
       wordForms: ["word", "words"],
       choose: "Choose…",

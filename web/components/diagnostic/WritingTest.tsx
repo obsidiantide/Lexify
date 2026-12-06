@@ -6,12 +6,13 @@ import { Loader2 } from "lucide-react";
 import { BarChart } from "@/components/charts/BarChart";
 import { useI18n } from "@/components/i18n";
 import { errorText, postJson } from "@/lib/api-client";
+import { browserStorage, clearDraft, sendWithRetry } from "@/lib/answer-sync";
 import type { DiagnosticTask } from "@/lib/diagnostic/types";
 import { exitFullscreen } from "@/lib/fullscreen";
 import { fmt } from "@/lib/i18n/format";
 import { countWords } from "@/lib/words";
 import { TestShell, type TestUrls } from "./TestShell";
-import { useAutosave } from "./useAutosave";
+import { useAutosave, useRestoreDraft } from "./useAutosave";
 import { useCountdown } from "./useCountdown";
 
 export function WritingTest({
@@ -38,8 +39,10 @@ export function WritingTest({
   const [submitting, setSubmitting] = useState(false);
   const [timeUp, setTimeUp] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState(false);
   const done = useRef(false);
-  const saveState = useAutosave(attemptId, { texts }, !submitting);
+  const saveState = useAutosave(attemptId, "texts", texts, !submitting);
+  useRestoreDraft(attemptId, "texts", setTexts);
 
   const submit = useCallback(async () => {
     if (done.current) return;
@@ -47,11 +50,17 @@ export function WritingTest({
     setSubmitting(true);
     setError(null);
     try {
-      await postJson("/api/attempts/submit", { attemptId, locale, texts });
+      // Without a connection the submit waits and retries instead of leaving the page;
+      // the essays stay in the local draft meanwhile.
+      await sendWithRetry(() => postJson("/api/attempts/submit", { attemptId, locale, texts }), {
+        onRetry: () => setWaiting(true),
+      });
+      clearDraft(browserStorage(), attemptId);
       exitFullscreen();
       router.replace(urls.review);
     } catch (err) {
       // The essays are frozen on the server even if scoring fails; the hub offers a retry.
+      setWaiting(false);
       setError(errorText(err, m.diag.errors));
       setTimeout(() => {
         exitFullscreen();
@@ -78,7 +87,7 @@ export function WritingTest({
             ) : (
               <>
                 <Loader2 className="mx-auto h-8 w-8 animate-spin text-amber-deep" />
-                <p className="mt-3 font-semibold">{timeUp ? m.diag.test.timeUp : w.scoring}</p>
+                <p className="mt-3 font-semibold">{waiting ? m.diag.test.waitingForConnection : timeUp ? m.diag.test.timeUp : w.scoring}</p>
               </>
             )}
           </div>

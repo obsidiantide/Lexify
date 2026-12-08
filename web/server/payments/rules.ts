@@ -8,6 +8,8 @@ import type { PromoCode } from "./types";
 
 export const DAY = 86_400_000;
 export const REFUND_DAYS = 7;
+/** How long an admin's refund approval holds the order before another attempt may take over. */
+export const REFUND_LOCK_MS = 5 * 60_000;
 
 export type PromoProblem = "promo_invalid" | "promo_expired" | "promo_used_up" | "promo_not_applicable" | "promo_already_used";
 
@@ -64,4 +66,9 @@ export function untilAfterRefund(currentUntil: number, days: number, now: number
 /** A user may ask for a refund of a paid, non-free order within REFUND_DAYS of paying. */
 export function isRefundable(order: { status: string; amount: number; paidAt: number | null }, now: number): boolean {
   return order.status === "paid" && order.amount > 0 && order.paidAt != null && now - order.paidAt <= REFUND_DAYS * DAY;
+}
+
+/** An approval in progress holds the order until the lock is older than REFUND_LOCK_MS. */
+export function refundLockHeld(lockedAt: number | null, now: number): boolean {
+  return lockedAt != null && now - lockedAt < REFUND_LOCK_MS;
 }

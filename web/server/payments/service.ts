@@ -17,6 +17,7 @@ import {
   priceAfterDiscount,
   promoDiscountAmount,
   promoProblem,
+  refundLockHeld,
   untilAfterRefund,
 } from "./rules";
 import type { Order, PlanChoice, PromoCode, ProviderStatus, Quote } from "./types";
@@ -223,27 +224,50 @@ export async function requestRefund(uid: string, orderId: string, reason: string
   });
 }
 
-/** Admin: refunds through the provider and takes back the days that were bought. */
+/**
+ * Admin: refunds through the provider and takes back the days that were bought.
+ *
+ * The provider call can't run inside a Firestore transaction, so the order is
+ * claimed first: a transaction stamps `refundLockedAt`, and a second approval
+ * (a double click, two admins at once) that finds a fresh stamp gets
+ * `refund_in_progress` instead of sending the money back twice. If the
+ * provider refuses, the stamp is removed so the refund can be retried.
+ */
 export async function approveRefund(orderId: string, note: string) {
   const ref = ordersCol().doc(orderId);
-  const order = (await ref.get()).data() as Order | undefined;
-  if (!order) throw new HttpError(404, "order_not_found");
-  if (order.status !== "refund_requested" && order.status !== "paid") throw new HttpError(409, "refund_not_allowed");
+  const order = await db().runTransaction(async (tx) => {
+    const o = (await tx.get(ref)).data() as Order | undefined;
+    if (!o) throw new HttpError(404, "order_not_found");
+    if (o.status !== "refund_requested" && o.status !== "paid") throw new HttpError(409, "refund_not_allowed");
+    if (refundLockHeld(o.refundLockedAt?.toMillis() ?? null, Date.now())) throw new HttpError(409, "refund_in_progress");
+    tx.update(ref, { refundLockedAt: Timestamp.now() });
+    return o;
+  });
+
   if (order.amount > 0) {
-    const provider = providerById(order.provider);
-    if (!provider) throw new HttpError(503, "payments_unavailable");
-    await provider.refund(orderId, order);
+    try {
+      const provider = providerById(order.provider);
+      if (!provider) throw new HttpError(503, "payments_unavailable");
+      await provider.refund(orderId, order);
+    } catch (err) {
+      await ref.update({ refundLockedAt: FieldValue.delete() });
+      throw err;
+    }
   }
+
   await db().runTransaction(async (tx) => {
-    const fresh = (await tx.get(ref)).data() as Order;
-    if (fresh.status === "refunded") return;
     const state = (await tx.get(privateRef(order.uid))).data() as PrivateState | undefined;
     const grant = state?.access?.[order.courseId];
     if (grant) {
       const until = Timestamp.fromMillis(untilAfterRefund(grant.until.toMillis(), order.days, Date.now()));
       tx.set(privateRef(order.uid), { access: { [order.courseId]: { until, orderId: grant.orderId } } }, { merge: true });
     }
-    tx.update(ref, { status: "refunded", refundedAt: FieldValue.serverTimestamp(), refundNote: note.slice(0, 1000) });
+    tx.update(ref, {
+      status: "refunded",
+      refundedAt: FieldValue.serverTimestamp(),
+      refundNote: note.slice(0, 1000),
+      refundLockedAt: FieldValue.delete(),
+    });
   });
 }
 
@@ -254,6 +278,7 @@ export async function rejectRefund(orderId: string, note: string) {
     const order = (await tx.get(ref)).data() as Order | undefined;
     if (!order) throw new HttpError(404, "order_not_found");
     if (order.status !== "refund_requested") throw new HttpError(409, "refund_not_allowed");
+    if (refundLockHeld(order.refundLockedAt?.toMillis() ?? null, Date.now())) throw new HttpError(409, "refund_in_progress");
     tx.update(ref, { status: "paid", refundNote: note.slice(0, 1000) });
   });
 }

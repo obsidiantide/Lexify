@@ -240,6 +240,7 @@ const az: AdminMessages = {
     cannot_demote_self: "Öz admin hüququnuzu götürə bilməzsiniz.",
     cannot_block_self: "Özünüzü bloklaya bilməzsiniz.",
     refund_not_allowed: "Bu sifarişi hazırda geri qaytarmaq olmaz.",
+    refund_in_progress: "Bu sifariş üzrə geri qaytarma artıq icra olunur. Bir dəqiqədən sonra səhifəni yeniləyin.",
     payments_unavailable: "Ödəniş sistemi əlçatan deyil.",
     order_not_found: "Sifariş tapılmadı.",
     not_found: "Tapılmadı.",

@@ -3,12 +3,14 @@ import { CUSTOM_MAX_DAYS, CUSTOM_MIN_DAYS, PLANS, customPrice, formatAzn, perDay
 import {
   DAY,
   REFUND_DAYS,
+  REFUND_LOCK_MS,
   exceedsAheadLimit,
   extendedUntil,
   isRefundable,
   priceAfterDiscount,
   promoDiscountAmount,
   promoProblem,
+  refundLockHeld,
   untilAfterRefund,
 } from "@/server/payments/rules";
 
@@ -103,5 +105,11 @@ describe("refunds", () => {
     expect(isRefundable({ ...paid, amount: 0 }, NOW)).toBe(false);
     expect(isRefundable({ ...paid, paidAt: null }, NOW)).toBe(false);
     expect(isRefundable({ ...paid, status: "refund_requested" }, NOW)).toBe(false);
+  });
+
+  it("holds an approval lock for a few minutes only", () => {
+    expect(refundLockHeld(null, NOW)).toBe(false);
+    expect(refundLockHeld(NOW - 1000, NOW)).toBe(true);
+    expect(refundLockHeld(NOW - REFUND_LOCK_MS, NOW)).toBe(false);
   });
 });

@@ -8,10 +8,20 @@ import { HttpError } from "../http";
 import type { SessionUser } from "../session";
 import { privateRef, type PrivateState } from "../users";
 import { activeProvider, providerById } from "./providers";
+import {
+  DAY,
+  REFUND_DAYS,
+  exceedsAheadLimit,
+  extendedUntil,
+  isRefundable,
+  priceAfterDiscount,
+  promoDiscountAmount,
+  promoProblem,
+  untilAfterRefund,
+} from "./rules";
 import type { Order, PlanChoice, PromoCode, ProviderStatus, Quote } from "./types";
 
-const DAY = 86_400_000;
-export const REFUND_DAYS = 7;
+export { REFUND_DAYS };
 /** Access can't be bought further ahead than this, so free plans can't be stacked forever. */
 const MAX_AHEAD_DAYS = CUSTOM_MAX_DAYS + 35;
 
@@ -36,14 +46,10 @@ async function promoDiscount(tx: Transaction | null, code: string, uid: string, 
   const ref = promoCol().doc(code);
   const redemption = ref.collection("redemptions").doc(uid);
   const [snap, used] = tx ? await Promise.all([tx.get(ref), tx.get(redemption)]) : await Promise.all([ref.get(), redemption.get()]);
-  const p = snap.data() as PromoCode | undefined;
-  if (!snap.exists || !p || !p.active) throw new HttpError(400, "promo_invalid");
-  if (p.expiresAt && p.expiresAt.toMillis() < Date.now()) throw new HttpError(400, "promo_expired");
-  if (p.maxUses != null && (p.uses ?? 0) >= p.maxUses) throw new HttpError(400, "promo_used_up");
-  if (p.courseIds?.length && !p.courseIds.includes(courseId)) throw new HttpError(400, "promo_not_applicable");
-  if (used.exists) throw new HttpError(400, "promo_already_used");
-  const raw = p.percentOff ? (listPrice * Math.min(100, Math.max(0, p.percentOff))) / 100 : (p.amountOff ?? 0);
-  return { ref, redemption, discount: Math.min(listPrice, Math.round(raw * 100) / 100) };
+  const p = snap.exists ? (snap.data() as PromoCode | undefined) : undefined;
+  const problem = promoProblem(p, { courseId, alreadyUsed: used.exists, now: Date.now(), expiresAt: p?.expiresAt?.toMillis() ?? null });
+  if (problem || !p) throw new HttpError(400, problem ?? "promo_invalid");
+  return { ref, redemption, discount: promoDiscountAmount(p, listPrice) };
 }
 
 async function assertCourse(courseId: string) {
@@ -58,7 +64,7 @@ export async function quote(uid: string, input: { courseId: string; plan: PlanCh
   const { days, listPrice } = planDays(input.plan, input.days);
   const code = input.promo ? normalizeCode(input.promo) : null;
   const discount = code ? (await promoDiscount(null, code, uid, input.courseId, listPrice)).discount : 0;
-  const priceAfterPromo = Math.max(0, Math.round((listPrice - discount) * 100) / 100);
+  const priceAfterPromo = priceAfterDiscount(listPrice, discount);
   return {
     courseId: input.courseId,
     plan: input.plan,
@@ -74,16 +80,15 @@ export async function quote(uid: string, input: { courseId: string; plan: PlanCh
 
 /** Extends the user's access to a course inside a transaction. Returns the new end date. */
 function grantAccess(tx: Transaction, state: PrivateState | undefined, uid: string, courseId: string, days: number, orderId: string): Timestamp {
-  const now = Date.now();
-  const current = state?.access?.[courseId]?.until?.toMillis() ?? 0;
-  const until = Timestamp.fromMillis(Math.max(now, current) + days * DAY);
+  const current = state?.access?.[courseId]?.until?.toMillis() ?? null;
+  const until = Timestamp.fromMillis(extendedUntil(current, days, Date.now()));
   tx.set(privateRef(uid), { access: { [courseId]: { until, orderId } } }, { merge: true });
   return until;
 }
 
 function assertNotTooFarAhead(state: PrivateState | undefined, courseId: string, days: number) {
-  const current = state?.access?.[courseId]?.until?.toMillis() ?? 0;
-  if (Math.max(Date.now(), current) + days * DAY > Date.now() + MAX_AHEAD_DAYS * DAY) throw new HttpError(409, "access_limit");
+  const current = state?.access?.[courseId]?.until?.toMillis() ?? null;
+  if (exceedsAheadLimit(current, days, Date.now(), MAX_AHEAD_DAYS)) throw new HttpError(409, "access_limit");
 }
 
 export type CheckoutResult = { orderId: string; redirectUrl: string };
@@ -204,7 +209,7 @@ export async function listOwnOrders(uid: string): Promise<(Order & { id: string 
 }
 
 export function refundable(order: Order): boolean {
-  return order.status === "paid" && order.amount > 0 && !!order.paidAt && Date.now() - order.paidAt.toMillis() <= REFUND_DAYS * DAY;
+  return isRefundable({ status: order.status, amount: order.amount, paidAt: order.paidAt?.toMillis() ?? null }, Date.now());
 }
 
 /** The user asks for their money back within 7 days; an admin approves it. */
@@ -235,7 +240,7 @@ export async function approveRefund(orderId: string, note: string) {
     const state = (await tx.get(privateRef(order.uid))).data() as PrivateState | undefined;
     const grant = state?.access?.[order.courseId];
     if (grant) {
-      const until = Timestamp.fromMillis(Math.max(Date.now(), grant.until.toMillis() - order.days * DAY));
+      const until = Timestamp.fromMillis(untilAfterRefund(grant.until.toMillis(), order.days, Date.now()));
       tx.set(privateRef(order.uid), { access: { [order.courseId]: { until, orderId: grant.orderId } } }, { merge: true });
     }
     tx.update(ref, { status: "refunded", refundedAt: FieldValue.serverTimestamp(), refundNote: note.slice(0, 1000) });

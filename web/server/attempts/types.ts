@@ -28,6 +28,14 @@ export type Attempt = {
   band?: number;
   voidReason?: string;
   scoringError?: string;
+  /**
+   * Held by the one request that is scoring this attempt right now, so a
+   * second submit or "Retry scoring" cannot run (and pay for) the AI twice.
+   * It is a lease: after `at` + SCORING_LEASE_MS another request may take over.
+   */
+  scoringLock?: { id: string; at: Timestamp };
+  /** Writing feedback already received for some tasks, kept so a retry only grades the rest. */
+  writingDraft?: { feedback: Partial<Record<"task1" | "task2", WritingFeedback>>; wordCounts: Record<string, number> };
 };
 
 /** What differs between diagnostic and practice attempts: where tasks come from and what else to update. */

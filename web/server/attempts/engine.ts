@@ -1,5 +1,6 @@
 import "server-only";
-import { FieldValue } from "firebase-admin/firestore";
+import { randomUUID } from "node:crypto";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { toHalfBand } from "@/lib/band";
 import { localeNames, type Locale } from "@/lib/i18n/config";
 import { taskForMode, type DiagnosticTask } from "@/lib/diagnostic/types";
@@ -138,78 +139,151 @@ function chartSummary(task: DiagnosticTask): string | undefined {
   ].join("\n");
 }
 
+/**
+ * Scoring calls paid AI models and can take most of a minute, so a second
+ * request for the same attempt (a double-clicked Submit, "Retry scoring" while
+ * the first request is still running, a second tab) must not score it again.
+ * The request that scores holds a lease on the attempt (`scoringLock`); every
+ * write it makes checks that it still holds it.
+ *
+ * The lease outlives the submit and rescore routes' maxDuration (60 s): a
+ * request the platform killed mid-scoring stops blocking retries after this.
+ */
+export const SCORING_LEASE_MS = 90_000;
+
+type Claim = { done: true; a: Attempt } | { done: false; a: Attempt; lock: string };
+
+/** Takes the scoring lease, or reports that the attempt is already scored. */
+async function claimScoring(uid: string, attemptId: string, now = Date.now()): Promise<Claim> {
+  const ref = attemptRef(attemptId);
+  return db().runTransaction(async (tx) => {
+    const a = (await tx.get(ref)).data() as Attempt | undefined;
+    if (!a || a.uid !== uid) throw new HttpError(404, "attempt_not_found");
+    if (a.status === "submitted") return { done: true, a };
+    if (a.status !== "scoring") throw new HttpError(409, "not_scoring");
+    if (a.scoringLock && now - a.scoringLock.at.toMillis() < SCORING_LEASE_MS) throw new HttpError(409, "scoring_in_progress");
+    const lock = randomUUID();
+    tx.update(ref, { scoringLock: { id: lock, at: Timestamp.fromMillis(now) } });
+    return { done: false, a, lock };
+  });
+}
+
+/** Applies `update` only while this request still holds the lease. False means another request took over. */
+async function writeIfLocked(attemptId: string, lock: string, update: Record<string, unknown>): Promise<boolean> {
+  const ref = attemptRef(attemptId);
+  return db().runTransaction(async (tx) => {
+    const a = (await tx.get(ref)).data() as Attempt | undefined;
+    if (a?.status !== "scoring" || a.scoringLock?.id !== lock) return false;
+    tx.update(ref, update);
+    return true;
+  });
+}
+
+/** Gives the lease back after a failure, so "Retry scoring" works straight away. */
+async function releaseScoring(attemptId: string, lock: string, error: string) {
+  await writeIfLocked(attemptId, lock, { scoringLock: FieldValue.delete(), scoringError: error });
+}
+
+/** What to answer when another request finished (or is finishing) the scoring this one started. */
+async function settled(uid: string, attemptId: string) {
+  const a = await getOwnAttempt(uid, attemptId);
+  if (a.status === "submitted") return { band: a.band, voided: false };
+  if (a.status === "voided") return { band: undefined, voided: true, reason: a.voidReason };
+  throw new HttpError(409, "scoring_in_progress");
+}
+
+/** Moves an in-progress attempt to "scoring" exactly once, however many submits arrive together. */
+async function freeze(attemptId: string, update: Record<string, unknown>): Promise<boolean> {
+  const ref = attemptRef(attemptId);
+  return db().runTransaction(async (tx) => {
+    if ((await tx.get(ref)).data()?.status !== "in_progress") return false;
+    tx.update(ref, { ...update, status: "scoring", submittedAt: FieldValue.serverTimestamp() });
+    return true;
+  });
+}
+
 /** Writing: the essays are frozen first, then scored. If scoring fails the attempt stays "scoring" and can be retried. */
 async function submitWriting(uid: string, attemptId: string, a: Attempt, texts: Record<string, string> | undefined, locale: Locale) {
   if (a.status === "submitted") return { band: a.band };
   if (a.status === "in_progress") {
-    const final = texts && withinTime(a) ? texts : ((a.texts as Record<string, string>) ?? {});
-    const next = { ...a, status: "scoring" as const, texts: cleanTexts(final) };
-    await attemptRef(attemptId).update({ status: "scoring", texts: next.texts, submittedAt: FieldValue.serverTimestamp() });
-    await hooksFor(a).onScoring(uid, attemptId, next);
+    const final = cleanTexts(texts && withinTime(a) ? texts : ((a.texts as Record<string, string>) ?? {}));
+    if (await freeze(attemptId, { texts: final })) await hooksFor(a).onScoring(uid, attemptId, { ...a, status: "scoring", texts: final });
   }
   return scoreWriting(uid, attemptId, locale);
 }
 
 async function scoreWriting(uid: string, attemptId: string, locale: Locale) {
-  const a = await getOwnAttempt(uid, attemptId);
-  if (a.status === "submitted") return { band: a.band };
-  if (a.status !== "scoring") throw new HttpError(409, "not_scoring");
-  const task = await taskOf(a);
-  const tasks = taskForMode(task, a.mode).writing ?? [];
-  const feedback: Partial<Record<"task1" | "task2", WritingFeedback>> = {};
-  const wordCounts: Record<string, number> = {};
-
+  const claim = await claimScoring(uid, attemptId);
+  if (claim.done) return { band: claim.a.band };
   try {
-    for (const t of tasks) {
-      const essay = a.texts?.[t.id] ?? "";
-      wordCounts[t.id] = countWords(essay);
-      if (wordCounts[t.id] < 20) {
-        // Nothing to grade: band 0-2 without spending an AI request.
-        feedback[t.id] = {
-          band: wordCounts[t.id] === 0 ? 0 : 2,
-          criteria: (["TA_TR", "CC", "LR", "GRA"] as const).map((k) => ({
-            key: k === "TA_TR" ? (t.id === "task1" ? "TA" : "TR") : k,
-            band: wordCounts[t.id] === 0 ? 0 : 2,
-            comment: "Too short to assess.",
-          })),
-          strengths: [],
-          tips: ["Write at least the minimum number of words next time."],
-          errors: [],
-        };
-        continue;
-      }
-      const reservation = await reserveAi(uid, "writing");
-      try {
-        feedback[t.id] = await grader().gradeWriting({
-          taskId: t.id,
-          prompt: t.prompt,
-          chartSummary: t.id === "task1" ? chartSummary(task) : undefined,
-          essay,
-          feedbackLanguage: localeNames[locale],
-        });
-      } catch (err) {
-        await reservation.refund();
-        throw err;
-      }
-    }
+    return await scoreWritingLocked(uid, attemptId, claim.a, claim.lock, locale);
   } catch (err) {
-    const code = err instanceof HttpError ? err.code : "ai_failed";
-    await attemptRef(attemptId).update({ scoringError: code });
+    await releaseScoring(attemptId, claim.lock, err instanceof HttpError ? err.code : "ai_failed");
     if (err instanceof HttpError) throw err;
     console.error("Writing scoring failed", err);
     throw new HttpError(502, "ai_failed");
+  }
+}
+
+async function scoreWritingLocked(uid: string, attemptId: string, a: Attempt, lock: string, locale: Locale) {
+  const task = await taskOf(a);
+  const tasks = taskForMode(task, a.mode).writing ?? [];
+  // Feedback a failed earlier run already paid for is reused, not requested again.
+  const feedback: Partial<Record<"task1" | "task2", WritingFeedback>> = { ...a.writingDraft?.feedback };
+  const wordCounts: Record<string, number> = { ...a.writingDraft?.wordCounts };
+
+  for (const t of tasks) {
+    if (feedback[t.id]) continue;
+    const essay = a.texts?.[t.id] ?? "";
+    wordCounts[t.id] = countWords(essay);
+    if (wordCounts[t.id] < 20) {
+      // Nothing to grade: band 0-2 without spending an AI request.
+      feedback[t.id] = {
+        band: wordCounts[t.id] === 0 ? 0 : 2,
+        criteria: (["TA_TR", "CC", "LR", "GRA"] as const).map((k) => ({
+          key: k === "TA_TR" ? (t.id === "task1" ? "TA" : "TR") : k,
+          band: wordCounts[t.id] === 0 ? 0 : 2,
+          comment: "Too short to assess.",
+        })),
+        strengths: [],
+        tips: ["Write at least the minimum number of words next time."],
+        errors: [],
+      };
+      continue;
+    }
+    const reservation = await reserveAi(uid, "writing");
+    try {
+      feedback[t.id] = await grader().gradeWriting({
+        taskId: t.id,
+        prompt: t.prompt,
+        chartSummary: t.id === "task1" ? chartSummary(task) : undefined,
+        essay,
+        feedbackLanguage: localeNames[locale],
+      });
+    } catch (err) {
+      await reservation.refund();
+      throw err;
+    }
+    const kept = await writeIfLocked(attemptId, lock, {
+      [`writingDraft.feedback.${t.id}`]: feedback[t.id],
+      [`writingDraft.wordCounts.${t.id}`]: wordCounts[t.id],
+    });
+    if (!kept) return settled(uid, attemptId);
   }
 
   // Task 2 carries twice the weight of Task 1, as in the real exam.
   const t1 = feedback.task1?.band;
   const t2 = feedback.task2?.band ?? 0;
   const band = t1 == null ? toHalfBand(t2) : toHalfBand((t1 + 2 * t2) / 3);
-  await attemptRef(attemptId).update({
+  const done = await writeIfLocked(attemptId, lock, {
     status: "submitted",
     writing: { feedback, wordCounts },
     band,
+    writingDraft: FieldValue.delete(),
+    scoringLock: FieldValue.delete(),
     scoringError: FieldValue.delete(),
   });
+  if (!done) return settled(uid, attemptId);
   await hooksFor(a).onSubmitted(uid, attemptId, a, band);
   return { band };
 }
@@ -234,24 +308,34 @@ export async function saveRecording(
 async function submitSpeaking(uid: string, attemptId: string, a: Attempt, locale: Locale) {
   if (a.status === "submitted") return { band: a.band, voided: false };
   if (a.status === "in_progress") {
-    await attemptRef(attemptId).update({ status: "scoring", submittedAt: FieldValue.serverTimestamp() });
-    await hooksFor(a).onScoring(uid, attemptId, { ...a, status: "scoring" });
+    if (await freeze(attemptId, {})) await hooksFor(a).onScoring(uid, attemptId, { ...a, status: "scoring" });
   } else if (a.status !== "scoring") {
     throw new HttpError(409, "not_in_progress");
   }
   return scoreSpeaking(uid, attemptId, locale);
 }
 
-async function voidSpeaking(uid: string, attemptId: string, a: Attempt, reason: string) {
-  await attemptRef(attemptId).update({ status: "voided", voidReason: reason });
+async function voidSpeaking(uid: string, attemptId: string, a: Attempt, lock: string, reason: string) {
+  const done = await writeIfLocked(attemptId, lock, { status: "voided", voidReason: reason, scoringLock: FieldValue.delete() });
+  if (!done) return settled(uid, attemptId);
   await hooksFor(a).onVoided(uid, attemptId, a, reason);
   return { band: undefined, voided: true, reason };
 }
 
 async function scoreSpeaking(uid: string, attemptId: string, locale: Locale) {
-  const a = await getOwnAttempt(uid, attemptId);
-  if (a.status === "submitted") return { band: a.band, voided: false };
-  if (a.status !== "scoring") throw new HttpError(409, "not_scoring");
+  const claim = await claimScoring(uid, attemptId);
+  if (claim.done) return { band: claim.a.band, voided: false };
+  try {
+    return await scoreSpeakingLocked(uid, attemptId, claim.a, claim.lock, locale);
+  } catch (err) {
+    await releaseScoring(attemptId, claim.lock, err instanceof HttpError ? err.code : "ai_failed");
+    if (err instanceof HttpError) throw err;
+    console.error("Speaking scoring failed", err);
+    throw new HttpError(502, "ai_failed");
+  }
+}
+
+async function scoreSpeakingLocked(uid: string, attemptId: string, a: Attempt, lock: string, locale: Locale) {
   const task = await taskOf(a);
   const parts = taskForMode(task, a.mode).speaking ?? [];
   const expected = parts.reduce((n, p) => n + p.questions.length, 0);
@@ -259,9 +343,10 @@ async function scoreSpeaking(uid: string, attemptId: string, locale: Locale) {
 
   const totalSeconds = recordings.reduce((s, r) => s + r.durationSec, 0);
   if (recordings.length < Math.ceil(expected / 2) || totalSeconds < SPEAKING_MIN_SECONDS) {
-    return voidSpeaking(uid, attemptId, a, "too_short");
+    return voidSpeaking(uid, attemptId, a, lock, "too_short");
   }
 
+  // Transcripts are saved one by one, so a retry only transcribes what is missing.
   try {
     const stt = speechToText();
     for (const r of recordings) {
@@ -272,12 +357,11 @@ async function scoreSpeaking(uid: string, attemptId: string, locale: Locale) {
     }
   } catch (err) {
     console.error("Transcription failed", err);
-    await attemptRef(attemptId).update({ scoringError: "stt_failed" });
     throw new HttpError(502, "stt_failed");
   }
 
   const words = recordings.reduce((s, r) => s + (r.transcript ?? "").split(/\s+/).filter(Boolean).length, 0);
-  if (words < SPEAKING_MIN_WORDS) return voidSpeaking(uid, attemptId, a, "no_speech");
+  if (words < SPEAKING_MIN_WORDS) return voidSpeaking(uid, attemptId, a, lock, "no_speech");
 
   const reservation = await reserveAi(uid, "speaking");
   let feedback: SpeakingFeedback;
@@ -289,13 +373,19 @@ async function scoreSpeaking(uid: string, attemptId: string, locale: Locale) {
   } catch (err) {
     await reservation.refund();
     console.error("Speaking scoring failed", err);
-    await attemptRef(attemptId).update({ scoringError: "ai_failed" });
     throw new HttpError(502, "ai_failed");
   }
-  if (!feedback.valid) return voidSpeaking(uid, attemptId, a, feedback.invalidReason || "invalid");
+  if (!feedback.valid) return voidSpeaking(uid, attemptId, a, lock, feedback.invalidReason || "invalid");
 
   const band = toHalfBand(feedback.criteria.reduce((s, c) => s + c.band, 0) / feedback.criteria.length);
-  await attemptRef(attemptId).update({ status: "submitted", speaking: { feedback }, band, scoringError: FieldValue.delete() });
+  const done = await writeIfLocked(attemptId, lock, {
+    status: "submitted",
+    speaking: { feedback },
+    band,
+    scoringLock: FieldValue.delete(),
+    scoringError: FieldValue.delete(),
+  });
+  if (!done) return settled(uid, attemptId);
   await hooksFor(a).onSubmitted(uid, attemptId, a, band);
   return { band, voided: false };
 }

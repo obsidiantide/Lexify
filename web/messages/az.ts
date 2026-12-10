@@ -344,6 +344,7 @@ const az: Messages = {
       saveFailed: "Saxlanılmadı. Bağlantını yoxla.",
       timeUp: "Vaxt bitdi. Cavablar göndərilir…",
       submitting: "Göndərilir…",
+      waitingForConnection: "Bağlantı yoxdur. Cavablar bu cihazda saxlanılıb, bağlantı bərpa olunanda göndəriləcək…",
       wordLimit: "{n} {words} çox olmamalı",
       wordForms: ["sözdən", "sözdən"],
       choose: "Seç…",

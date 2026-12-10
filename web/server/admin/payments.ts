@@ -5,7 +5,7 @@ import { HttpError } from "@/server/http";
 import { normalizeCode, ordersCol, promoCol } from "@/server/payments/service";
 import type { Order, OrderStatus, PromoCode } from "@/server/payments/types";
 
-export type OrderRow = Omit<Order, "createdAt" | "paidAt" | "accessUntil" | "refundRequestedAt" | "refundedAt"> & {
+export type OrderRow = Omit<Order, "createdAt" | "paidAt" | "accessUntil" | "refundRequestedAt" | "refundedAt" | "refundLockedAt"> & {
   id: string;
   createdAt: number;
   paidAt: number | null;
@@ -17,6 +17,7 @@ function toOrderRow(d: FirebaseFirestore.QueryDocumentSnapshot): OrderRow {
   const { createdAt, paidAt, refundRequestedAt, ...rest } = o;
   delete (rest as Partial<Order>).accessUntil;
   delete (rest as Partial<Order>).refundedAt;
+  delete (rest as Partial<Order>).refundLockedAt;
   return {
     ...rest,
     id: d.id,

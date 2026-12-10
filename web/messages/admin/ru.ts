@@ -240,6 +240,7 @@ const ru: AdminMessages = {
     cannot_demote_self: "Нельзя снять права админа с самого себя.",
     cannot_block_self: "Нельзя заблокировать самого себя.",
     refund_not_allowed: "Этот заказ сейчас нельзя вернуть.",
+    refund_in_progress: "Возврат по этому заказу уже обрабатывается. Обновите страницу через минуту.",
     payments_unavailable: "Платёжная система недоступна.",
     order_not_found: "Заказ не найден.",
     not_found: "Не найдено.",

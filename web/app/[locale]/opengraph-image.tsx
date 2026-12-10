@@ -1,24 +1,11 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { defaultLocale, isLocale } from "@/lib/i18n/config";
 import { getMessages } from "@/lib/i18n/messages";
+import { ogFonts } from "@/server/og-fonts";
 
 export const alt = "Lexify";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
-
-async function fonts() {
-  const dir = join(process.cwd(), "assets/fonts");
-  const load = (file: string) => readFile(join(dir, file));
-  const sets = ["latin", "latin-ext", "cyrillic"];
-  const out: { name: string; data: Buffer; weight: 500 | 700; style: "normal" }[] = [];
-  for (const set of sets) {
-    out.push({ name: "Manrope", data: await load(`manrope-${set}-700-normal.woff`), weight: 700, style: "normal" });
-    out.push({ name: "Manrope", data: await load(`manrope-${set}-500-normal.woff`), weight: 500, style: "normal" });
-  }
-  return out;
-}
 
 export default async function OgImage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale: raw } = await params;
@@ -62,6 +49,6 @@ export default async function OgImage({ params }: { params: Promise<{ locale: st
         </div>
       </div>
     ),
-    { ...size, fonts: await fonts() },
+    { ...size, fonts: await ogFonts() },
   );
 }

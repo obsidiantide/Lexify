@@ -4,6 +4,7 @@ import { signOut as fbSignOut, type User } from "firebase/auth";
 import { invalidateSession } from "@/components/useSession";
 import type { Locale } from "@/lib/i18n/config";
 import type { Messages } from "@/messages/en";
+import { clearAllDrafts } from "./answer-sync";
 import { clientAuth } from "./firebase-client";
 import { clearOfflineLessons } from "./offline";
 
@@ -28,6 +29,8 @@ export async function signOut() {
   await fetch("/api/auth/session", { method: "DELETE" }).catch(() => {});
   if (auth) await fbSignOut(auth).catch(() => {});
   await clearOfflineLessons().catch(() => {});
+  // Unsent test answers must not stay behind for the next person on this device.
+  clearAllDrafts();
   invalidateSession();
 }
 

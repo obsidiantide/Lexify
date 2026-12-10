@@ -3,9 +3,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["firebase-admin"],
-  // The OG image reads its fonts from disk at request time.
+  // The OG images read their fonts from disk at request time.
   outputFileTracingIncludes: {
     "/[locale]/opengraph-image": ["./assets/fonts/**"],
+    "/[locale]/share/[id]/opengraph-image": ["./assets/fonts/**"],
   },
   // The service worker must never be served stale, or a fix to it would not
   // reach browsers that already have it.

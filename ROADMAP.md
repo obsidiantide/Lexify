@@ -18,13 +18,13 @@ Lexify is an AI-powered language learning ecosystem combining a Telegram Mini Ap
 - [x] **Web Speech Audio Engine**: Select any word or sentence in a web lesson to hear it in English (`speechSynthesis`, British voice first, on-device voices preferred); the Speaking test reads questions with the same voice choice. The Telegram bot is not covered: a chat bot has no browser speech engine, so it would need server-side text-to-speech.
 - [x] **SM-2 Algorithm Enhancement**: Vocabulary quiz reviews scheduled with SM-2 (`easiness_factor`, `interval_days`, `repetitions`), answers graded 0–5. Collocation reviews still use fixed intervals.
 - [x] **Streak Protection & Achievement Badges**: Web study streak (current, best, last seven days, a grace period until midnight) and eight achievement badges in the cabinet (first lesson, full diagnostic, 7- and 30-day streaks, 10 lessons, practice in all four skills, 10 scored tests, IELTS Scholar at overall band 7.0), each with progress towards it and a suggested next badge.
-- [ ] **Social Share Cards**: Dynamic OG image generator for sharing quiz scores and essay band results on social media.
+- [x] **Social Share Cards**: Share any scored web test (diagnostic or practice, all four skills) by a public, unguessable link with a dynamic Open Graph image (skill, band, test, date). The card is a snapshot without answers, essays or the student's name, and the student can stop sharing at any time. Telegram quiz scores are not covered.
 
 ---
 
 ## 🌐 Phase 3: Ecosystem Expansion & Browser Integration (Next)
 - [ ] **Lexify Web Clipper Extension**: Chrome & Firefox extension to look up and save any word directly from web articles.
-- [ ] **PWA Offline Mode**: Installable web app; lessons a student has opened stay readable offline (service worker cache, newest 30 lessons, cleared on sign-out). Next: offline practice tests whose answers are queued in IndexedDB and submitted for scoring when the connection returns.
+- [ ] **PWA Offline Mode**: Installable web app; lessons a student has opened stay readable offline (service worker cache, newest 30 lessons, cleared on sign-out). Answers in Reading, Listening and Writing tests survive a dropped connection: kept in a local draft until the server confirms them, autosave and submit retried with backoff and as soon as the browser is back online. Next: starting a practice test offline (task cached in advance, scored on reconnect).
 - [ ] **Community Pack Marketplace**: User-curated vocabulary lists with rating and one-click import.
 - [ ] **IELTS Speaking AI Simulator**: Interactive voice-to-voice mock speaking tests with instant pronunciation and fluency feedback.
 

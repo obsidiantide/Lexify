@@ -31,6 +31,7 @@ export default async function AttemptReviewPage({ params }: PageProps<"/[locale]
         task={task}
         m={m}
         label={label}
+        share={{ attemptId, locale }}
         back={{ href: back, label: attempt.kind === "practice" ? m.cabinet.practice.backToPractice : m.cabinet.tabs.dashboard }}
       />
   );

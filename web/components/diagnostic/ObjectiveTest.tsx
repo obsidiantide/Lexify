@@ -6,13 +6,14 @@ import { Loader2 } from "lucide-react";
 import { Markdown } from "@/components/Markdown";
 import { useI18n } from "@/components/i18n";
 import { errorText, postJson } from "@/lib/api-client";
+import { browserStorage, clearDraft, sendWithRetry } from "@/lib/answer-sync";
 import { questionsOf, type DiagnosticTask } from "@/lib/diagnostic/types";
 import { exitFullscreen } from "@/lib/fullscreen";
 import { fmt } from "@/lib/i18n/format";
 import { AudioOnce } from "./AudioOnce";
 import { QuestionView } from "./QuestionView";
 import { TestShell, type TestUrls } from "./TestShell";
-import { useAutosave } from "./useAutosave";
+import { useAutosave, useRestoreDraft } from "./useAutosave";
 import { useCountdown } from "./useCountdown";
 
 export function ObjectiveTest({
@@ -37,12 +38,14 @@ export function ObjectiveTest({
   const [submitting, setSubmitting] = useState(false);
   const [timeUp, setTimeUp] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState(false);
   const [tab, setTab] = useState<"passage" | "questions">("passage");
   const submittedRef = useRef(false);
   const questions = useMemo(() => questionsOf(task), [task]);
   const answered = questions.filter((q) => answers[q.id]?.trim()).length;
 
-  const saveState = useAutosave(attemptId, { answers }, !submitting);
+  const saveState = useAutosave(attemptId, "answers", answers, !submitting);
+  useRestoreDraft(attemptId, "answers", setAnswers);
 
   const submit = useCallback(async () => {
     if (submittedRef.current) return;
@@ -50,11 +53,16 @@ export function ObjectiveTest({
     setSubmitting(true);
     setError(null);
     try {
-      await postJson("/api/attempts/submit", { attemptId, locale, answers });
+      // Without a connection the submit waits and retries; the answers stay in the local draft meanwhile.
+      await sendWithRetry(() => postJson("/api/attempts/submit", { attemptId, locale, answers }), {
+        onRetry: () => setWaiting(true),
+      });
+      clearDraft(browserStorage(), attemptId);
       exitFullscreen();
       router.replace(urls.review);
     } catch (err) {
       submittedRef.current = false;
+      setWaiting(false);
       setSubmitting(false);
       setError(errorText(err, m.diag.errors));
     }
@@ -99,7 +107,7 @@ export function ObjectiveTest({
       {(timeUp || submitting) && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-paper/80 backdrop-blur-sm">
           <p className="card flex items-center gap-3 px-6 py-4 font-semibold">
-            <Loader2 className="h-5 w-5 animate-spin" /> {timeUp ? t.timeUp : t.submitting}
+            <Loader2 className="h-5 w-5 animate-spin" /> {waiting ? t.waitingForConnection : timeUp ? t.timeUp : t.submitting}
           </p>
         </div>
       )}

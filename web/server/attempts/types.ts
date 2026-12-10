@@ -36,6 +36,8 @@ export type Attempt = {
   scoringLock?: { id: string; at: Timestamp };
   /** Writing feedback already received for some tasks, kept so a retry only grades the rest. */
   writingDraft?: { feedback: Partial<Record<"task1" | "task2", WritingFeedback>>; wordCounts: Record<string, number> };
+  /** shares/{id} of the public share link, while the owner shares this result. */
+  shareId?: string;
 };
 
 /** What differs between diagnostic and practice attempts: where tasks come from and what else to update. */

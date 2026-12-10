@@ -84,6 +84,11 @@ describe("server-only collections", () => {
     await denied(getDoc(doc(fs, "answerKeys/reading-1")));
     await denied(getDoc(doc(fs, "promoCodes/FREE")));
   });
+  it("keeps share links server-only", async () => {
+    await denied(getDoc(doc(fs, "shares/AAAAAAAAAAAAAAAA")));
+    await denied(setDoc(doc(fs, "shares/AAAAAAAAAAAAAAAA"), { uid, band: 9 }));
+    await denied(updateDoc(doc(fs, "attempts/mine"), { shareId: "AAAAAAAAAAAAAAAA" }));
+  });
   it("blocks orders written by the client", async () => {
     await denied(setDoc(doc(fs, "orders/x"), { uid, status: "paid" }));
   });

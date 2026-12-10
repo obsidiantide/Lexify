@@ -53,7 +53,7 @@ service cloud.firestore {
     }
 
     // Everything else (answer keys, lesson bodies, diagnostic tasks, promo codes,
-    // AI usage, broadcasts, config) is server-only.
+    // AI usage, broadcasts, config, share links) is server-only.
     match /{document=**} {
       allow read, write: if false;
     }

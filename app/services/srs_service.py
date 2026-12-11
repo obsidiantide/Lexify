@@ -38,6 +38,12 @@ QUALITY_FUZZY = 4  # typed answer accepted with a small typo
 QUALITY_PERFECT = 5  # typed answer matched exactly
 PASSING_QUALITY = 3
 
+# Grades for self-graded flashcards (collocations): after revealing the
+# answer the learner says how well they remembered it.
+QUALITY_SELF_FORGOT = 1  # "I forgot it"
+QUALITY_SELF_HARD = 3  # "I knew it, with effort": the lowest passing grade
+QUALITY_SELF_EASY = 5  # "I knew it easily"
+
 
 @dataclass(frozen=True)
 class SRSState:

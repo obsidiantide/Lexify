@@ -314,6 +314,26 @@ _STRINGS: dict[str, dict[str, str]] = {
         "ru": "📌 <b>Не страшно — скоро повторим ещё раз.</b>",
         "az": "📌 <b>Problem deyil — tezliklə yenə təkrarlayacağıq.</b>",
     },
+    "cquiz_next_review": {
+        "en": "🗓 Next review in {days} day(s).",
+        "ru": "🗓 Следующее повторение через {days} дн.",
+        "az": "🗓 Növbəti təkrar {days} gün sonra.",
+    },
+    "cquiz_grade_easy": {
+        "en": "✅ Knew it easily",
+        "ru": "✅ Знал(а) легко",
+        "az": "✅ Asanlıqla bildim",
+    },
+    "cquiz_grade_hard": {
+        "en": "🤔 Knew it, with effort",
+        "ru": "🤔 Вспомнил(а) с трудом",
+        "az": "🤔 Çətinliklə xatırladım",
+    },
+    "cquiz_grade_forgot": {
+        "en": "❌ I forgot it",
+        "ru": "❌ Не вспомнил(а)",
+        "az": "❌ Unutmuşam",
+    },
 
     # /ask
     "ask_title": {

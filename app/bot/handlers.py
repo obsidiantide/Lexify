@@ -41,6 +41,7 @@ from app.bot.keyboards import (
     WORD_QUIZ,
     colloc_front_keyboard,
     colloc_grade_keyboard,
+    parse_colloc_grade,
     colloc_library_pagination_keyboard,
     language_keyboard,
     learning_language_keyboard,
@@ -1135,13 +1136,17 @@ async def colloc_reveal_handler(update: Update, context: ContextTypes.DEFAULT_TY
     await query.edit_message_text(
         text,
         parse_mode=ParseMode.HTML,
-        reply_markup=colloc_grade_keyboard(),
+        reply_markup=colloc_grade_keyboard(
+            label_easy=t("cquiz_grade_easy"),
+            label_hard=t("cquiz_grade_hard"),
+            label_forgot=t("cquiz_grade_forgot"),
+        ),
     )
     return AWAITING_COLLOC_ANSWER
 
 
 async def colloc_grade_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Handle the user's self-report ('I knew it' / 'I forgot it')."""
+    """Handle the user's self-report (easy / with effort / forgot) as an SM-2 grade."""
     query = update.callback_query
     await query.answer()
 
@@ -1149,22 +1154,25 @@ async def colloc_grade_handler(update: Update, context: ContextTypes.DEFAULT_TYP
     if not colloc_data:
         return ConversationHandler.END
 
-    try:
-        is_correct = query.data.split(":")[1] == "1"
-    except (IndexError, ValueError):
+    quality = parse_colloc_grade(query.data)
+    if quality is None:
         return AWAITING_COLLOC_ANSWER
+    is_correct = quality >= PASSING_QUALITY
 
     user = update.effective_user
     ui_lang = await _get_ui_lang(user.id)
     t = get_translator(ui_lang)
 
     async with async_session_factory() as session:
-        await collocation_library_service.record_answer(
-            session, user.id, colloc_data["collocation_id"], is_correct
+        link = await collocation_library_service.record_answer(
+            session, user.id, colloc_data["collocation_id"], quality
         )
         await session.commit()
 
-    result_text = t("cquiz_knew_it") if is_correct else t("cquiz_forgot_it")
+    if is_correct:
+        result_text = f"{t('cquiz_knew_it')}\n{t('cquiz_next_review', days=str(link.interval_days))}"
+    else:
+        result_text = t("cquiz_forgot_it")
     await query.edit_message_text(
         f"{result_text}\n\n🔗 <b>{_h(colloc_data['phrase'])}</b>", parse_mode=ParseMode.HTML
     )
@@ -1195,7 +1203,7 @@ async def colloc_quiz_skip_handler(update: Update, context: ContextTypes.DEFAULT
         )
         async with async_session_factory() as session:
             await collocation_library_service.record_answer(
-                session, user.id, colloc_data["collocation_id"], False
+                session, user.id, colloc_data["collocation_id"], QUALITY_SKIPPED
             )
             await session.commit()
         mistakes = context.user_data.get("colloc_quiz_mistakes", [])

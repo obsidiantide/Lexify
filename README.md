@@ -17,7 +17,7 @@
 - **🌟 Word of the Day** — Daily broadcast of interesting words to all users
 - **📚 Personal Vocabulary** — Every word is saved to your personal dictionary
 - **🎮 Quiz Modes** — Practice with 3 quiz types: Word→Translation, Translation→Word, Multiple Choice
-- **⏰ Spaced Repetition (SM-2)** — Each word keeps an easiness factor, interval and repetition count. Answers are graded 0–5 (exact typed answer 5, typo or multiple choice 4, wrong 1, skip 0); passes schedule the next review 1, 6, then interval × easiness days ahead, a miss resets the word and brings it back in an hour
+- **⏰ Spaced Repetition (SM-2)** — Each word keeps an easiness factor, interval and repetition count. Answers are graded 0–5 (exact typed answer 5, typo or multiple choice 4, wrong 1, skip 0); passes schedule the next review 1, 6, then interval × easiness days ahead, a miss resets the word and brings it back in an hour. Saved collocations (`/collocquiz`) use the same engine: after revealing a card you grade yourself "knew it easily" (5), "knew it, with effort" (3) or "forgot" (1), so hard cards come back sooner than easy ones
 - **📊 Progress Tracking** — View your learning statistics anytime
 - **✨ Smart Matching** — Fuzzy answer matching and auto-correction during quizzes
 
@@ -173,6 +173,8 @@ The tests use an in-memory SQLite database and need no MySQL, Redis or Groq.
 | `users`      | Telegram users with language preferences    |
 | `words`      | Global word dictionary with AI explanations|
 | `user_words` | Per-user vocabulary with review stats and SM-2 state (`easiness_factor`, `interval_days`, `repetitions`, `next_review`) |
+| `collocations` | Collocation phrases saved by users, with their own translation |
+| `user_collocations` | Per-user saved collocations with review stats and the same SM-2 state as `user_words` |
 
 **User preferences stored:**
 - `language` — Native/translation language (Russian, Turkish, etc.)

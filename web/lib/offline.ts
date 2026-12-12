@@ -3,8 +3,9 @@
  * these helpers register it and remove what it saved.
  */
 
-/** Prefix of the cache where public/sw.js keeps opened lessons. */
+/** Prefixes of the caches where public/sw.js keeps opened lessons and test pages. */
 export const LESSON_CACHE_PREFIX = "lexify-lessons-";
+export const TEST_CACHE_PREFIX = "lexify-tests-";
 
 /**
  * Registers the service worker. Production only: in development it would
@@ -18,11 +19,12 @@ export function registerServiceWorker(nav: Navigator = navigator, production = p
 }
 
 /**
- * Deletes saved lessons, so the next person on a shared device cannot read
- * them offline. Called on sign-out.
+ * Deletes saved lessons and test pages, so the next person on a shared device
+ * cannot open them offline. Called on sign-out.
  */
-export async function clearOfflineLessons(storage: CacheStorage | undefined = globalThis.caches): Promise<void> {
+export async function clearOfflinePages(storage: CacheStorage | undefined = globalThis.caches): Promise<void> {
   if (!storage) return;
   const names = await storage.keys();
-  await Promise.all(names.filter((n) => n.startsWith(LESSON_CACHE_PREFIX)).map((n) => storage.delete(n)));
+  const personal = (n: string) => n.startsWith(LESSON_CACHE_PREFIX) || n.startsWith(TEST_CACHE_PREFIX);
+  await Promise.all(names.filter(personal).map((n) => storage.delete(n)));
 }

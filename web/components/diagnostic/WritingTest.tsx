@@ -42,7 +42,7 @@ export function WritingTest({
   const [waiting, setWaiting] = useState(false);
   const done = useRef(false);
   const saveState = useAutosave(attemptId, "texts", texts, !submitting);
-  useRestoreDraft(attemptId, "texts", setTexts);
+  useRestoreDraft(attemptId, "texts", serverNow, setTexts);
 
   const submit = useCallback(async () => {
     if (done.current) return;
@@ -69,7 +69,7 @@ export function WritingTest({
     }
   }, [attemptId, locale, m.diag.errors, router, texts, urls]);
 
-  const left = useCountdown(deadline, serverNow, () => {
+  const left = useCountdown(attemptId, deadline, serverNow, () => {
     setTimeUp(true);
     submit();
   });

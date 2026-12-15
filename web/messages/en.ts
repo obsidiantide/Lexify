@@ -324,6 +324,10 @@ const en = {
     },
     test: {
       timeLeft: "Time left",
+      timeWarning: ["{n} minute left", "{n} minutes left"],
+      question: "Question {n}",
+      questionAnswered: "answered",
+      questionUnanswered: "not answered",
       submit: "Submit",
       submitTitle: "Submit your answers?",
       submitText: "You won't be able to change them afterwards.",

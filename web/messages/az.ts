@@ -326,6 +326,10 @@ const az: Messages = {
     },
     test: {
       timeLeft: "Qalan vaxt",
+      timeWarning: ["{n} dəqiqə qaldı", "{n} dəqiqə qaldı"],
+      question: "Sual {n}",
+      questionAnswered: "cavab verilib",
+      questionUnanswered: "cavab verilməyib",
       submit: "Təhvil ver",
       submitTitle: "Cavabları təhvil verək?",
       submitText: "Bundan sonra onları dəyişmək mümkün olmayacaq.",

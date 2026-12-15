@@ -326,6 +326,10 @@ const ru: Messages = {
     },
     test: {
       timeLeft: "Осталось",
+      timeWarning: ["Осталась {n} минута", "Осталось {n} минуты", "Осталось {n} минут"],
+      question: "Вопрос {n}",
+      questionAnswered: "есть ответ",
+      questionUnanswered: "нет ответа",
       submit: "Сдать",
       submitTitle: "Сдать ответы?",
       submitText: "После этого изменить их будет нельзя.",

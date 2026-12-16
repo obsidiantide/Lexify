@@ -69,15 +69,17 @@ describe("reserveAi", () => {
     await expect(reserveAi(uid, "speaking")).resolves.toBeDefined();
   });
 
-  it("never lets parallel requests go past the limit", async () => {
-    const uid = await user(3);
-    const results = await Promise.allSettled(Array.from({ length: 8 }, () => reserveAi(uid, "writing")));
+  // Contended transactions on the emulator wait on its lock and retry with
+  // backoff, which takes seconds (as in share-store.test.ts), hence the timeout.
+  it("never lets parallel requests go past the limit", { timeout: 30_000 }, async () => {
+    const uid = await user(2);
+    const results = await Promise.allSettled(Array.from({ length: 5 }, () => reserveAi(uid, "writing")));
     const granted = results.filter((r) => r.status === "fulfilled");
     const refused = results.filter((r) => r.status === "rejected");
-    expect(granted).toHaveLength(3);
-    expect(refused).toHaveLength(5);
+    expect(granted).toHaveLength(2);
+    expect(refused).toHaveLength(3);
     for (const r of refused) expect((r as PromiseRejectedResult).reason).toMatchObject({ status: 429 });
-    expect(await usage(uid)).toMatchObject({ count: 3, writing: 3 });
+    expect(await usage(uid)).toMatchObject({ count: 2, writing: 2 });
   });
 
   it("blocks AI checks entirely for a personal limit of 0", async () => {

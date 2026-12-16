@@ -45,7 +45,7 @@ export function ObjectiveTest({
   const answered = questions.filter((q) => answers[q.id]?.trim()).length;
 
   const saveState = useAutosave(attemptId, "answers", answers, !submitting);
-  useRestoreDraft(attemptId, "answers", setAnswers);
+  useRestoreDraft(attemptId, "answers", serverNow, setAnswers);
 
   const submit = useCallback(async () => {
     if (submittedRef.current) return;
@@ -68,7 +68,7 @@ export function ObjectiveTest({
     }
   }, [answers, attemptId, locale, m.diag.errors, router, urls.review]);
 
-  const left = useCountdown(deadline, serverNow, () => {
+  const left = useCountdown(attemptId, deadline, serverNow, () => {
     setTimeUp(true);
     submit();
   });

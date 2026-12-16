@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { postJson } from "@/lib/api-client";
 import {
   browserStorage,
-  clearDraftIfSynced,
+  draftToRestore,
   isTransient,
-  loadDraft,
+  markDraftSynced,
+  readDraft,
+  rememberClockOffset,
   retryDelay,
   saveDraft,
   withDraft,
@@ -21,8 +23,8 @@ const DEBOUNCE_MS = 1200;
 /**
  * Saves `values` to the server a moment after they stop changing.
  *
- * Each change is also kept in a local draft until the server confirms it, a
- * failed save is retried with backoff (2 s, 4 s, ... 30 s) and immediately
+ * Each change is also kept in a local draft, marked as synced once the server
+ * confirms it, a failed save is retried with backoff (2 s, 4 s, ... 30 s) and immediately
  * when the browser comes back online. See lib/answer-sync.ts.
  */
 export function useAutosave(attemptId: string, field: DraftField, values: Values, enabled: boolean) {
@@ -55,7 +57,7 @@ export function useAutosave(attemptId: string, field: DraftField, values: Values
           const synced = JSON.parse(json) as Values;
           await postJson("/api/attempts/save", { attemptId, [field]: synced });
           last.current = json;
-          clearDraftIfSynced(browserStorage(), attemptId, field, synced);
+          markDraftSynced(browserStorage(), attemptId, field, synced);
           setFailures(0);
           setState("saved");
         } catch (err) {
@@ -73,17 +75,21 @@ export function useAutosave(attemptId: string, field: DraftField, values: Values
 }
 
 /**
- * Calls `apply` once after mount with answers that were typed on this device
- * but never reached the server (lost connection, closed tab). Runs after
- * hydration because the server-rendered page cannot read localStorage.
+ * Calls `apply` once after mount with answers from this device that the page
+ * does not show: ones that never reached the server (lost connection, closed
+ * tab), or ones typed after this page was saved for offline use. `renderedAt`
+ * is the server time in the page. Runs after hydration because the
+ * server-rendered page cannot read localStorage.
  */
-export function useRestoreDraft(attemptId: string, field: DraftField, apply: (merge: (current: Values) => Values) => void) {
+export function useRestoreDraft(attemptId: string, field: DraftField, renderedAt: number, apply: (merge: (current: Values) => Values) => void) {
   const applyRef = useRef(apply);
   useEffect(() => {
     applyRef.current = apply;
   });
   useEffect(() => {
-    const draft = loadDraft(browserStorage(), attemptId, field);
+    const storage = browserStorage();
+    const offset = rememberClockOffset(storage, attemptId, renderedAt - Date.now());
+    const draft = draftToRestore(readDraft(storage, attemptId, field), renderedAt, offset);
     if (draft) applyRef.current((current) => withDraft(current, draft));
-  }, [attemptId, field]);
+  }, [attemptId, field, renderedAt]);
 }

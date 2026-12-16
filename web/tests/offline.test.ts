@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clearOfflineLessons, LESSON_CACHE_PREFIX, registerServiceWorker } from "@/lib/offline";
+import { clearOfflinePages, LESSON_CACHE_PREFIX, registerServiceWorker, TEST_CACHE_PREFIX } from "@/lib/offline";
 
 const ORIGIN = "https://lexify.test";
 const SW_SOURCE = readFileSync(fileURLToPath(new URL("../public/sw.js", import.meta.url)), "utf8");
@@ -76,8 +76,8 @@ function loadWorker() {
     return response;
   }
 
-  const lessonUrls = async () => [...((await caches.stores.get("lexify-lessons-v1"))?.entries.keys() ?? [])];
-  return { caches, network, self, lifecycle, request, lessonUrls };
+  const urlsIn = (name: string) => async () => [...(caches.stores.get(name)?.entries.keys() ?? [])];
+  return { caches, network, self, lifecycle, request, lessonUrls: urlsIn("lexify-lessons-v1"), testUrls: urlsIn("lexify-tests-v1") };
 }
 
 const html = (body: string, status = 200) => new Response(body, { status, headers: { "content-type": "text/html" } });
@@ -144,6 +144,60 @@ describe("lesson pages", () => {
   });
 });
 
+describe("test pages", () => {
+  it("serves the saved copy of a running test when the network is down", async () => {
+    sw.network.mockResolvedValueOnce(html("reading test"));
+    await sw.request("/ru/app/run/att1");
+    sw.network.mockResolvedValueOnce(html("diagnostic writing"));
+    await sw.request("/ru/welcome/diagnostic/writing/");
+    expect(await sw.testUrls()).toEqual([`${ORIGIN}/ru/app/run/att1`, `${ORIGIN}/ru/welcome/diagnostic/writing`]);
+    // Tests have their own cache: they never push lessons out.
+    expect(await sw.lessonUrls()).toEqual([]);
+    sw.network.mockImplementation(offline);
+    expect(await (await sw.request("/ru/app/run/att1"))!.text()).toBe("reading test");
+    expect(await (await sw.request("/ru/welcome/diagnostic/writing"))!.text()).toBe("diagnostic writing");
+    expect(await (await sw.request("/ru/app/run/att2"))!.text()).toBe("<h1>offline</h1>");
+  });
+
+  it("does not save the diagnostic hub or review pages", async () => {
+    sw.network.mockImplementation(async () => html("page"));
+    await sw.request("/ru/welcome/diagnostic");
+    await sw.request("/ru/welcome/diagnostic/review/reading");
+    await sw.request("/ru/app/review/att1");
+    expect(await sw.testUrls()).toEqual([]);
+  });
+
+  it("deletes the saved copy once the test is over", async () => {
+    sw.network.mockResolvedValueOnce(html("test"));
+    await sw.request("/en/app/run/att1");
+    // A submitted attempt redirects to its review; navigations see it as an opaque redirect.
+    sw.network.mockResolvedValueOnce({ type: "opaqueredirect", status: 0, ok: false, redirected: false } as Response);
+    await sw.request("/en/app/run/att1");
+    expect(await sw.testUrls()).toEqual([]);
+    sw.network.mockResolvedValueOnce(html("test"));
+    await sw.request("/en/app/run/att2");
+    sw.network.mockResolvedValueOnce(html("not found", 404));
+    await sw.request("/en/app/run/att2");
+    expect(await sw.testUrls()).toEqual([]);
+  });
+
+  it("keeps the saved copy through a server error", async () => {
+    sw.network.mockResolvedValueOnce(html("test"));
+    await sw.request("/en/app/run/att1");
+    sw.network.mockResolvedValueOnce(html("oops", 503));
+    await sw.request("/en/app/run/att1");
+    expect(await sw.testUrls()).toEqual([`${ORIGIN}/en/app/run/att1`]);
+  });
+
+  it("keeps only the 5 most recently opened tests", async () => {
+    sw.network.mockImplementation(async () => html("test"));
+    for (let i = 1; i <= 6; i++) await sw.request(`/en/app/run/att${i}`);
+    const urls = await sw.testUrls();
+    expect(urls).toHaveLength(5);
+    expect(urls).not.toContain(`${ORIGIN}/en/app/run/att1`);
+  });
+});
+
 describe("other pages and assets", () => {
   it("does not save other pages but shows the offline page without a network", async () => {
     sw.network.mockResolvedValueOnce(html("cabinet"));
@@ -172,25 +226,28 @@ describe("install and activate", () => {
   it("deletes caches from older versions only", async () => {
     await sw.caches.open("lexify-lessons-v0");
     await sw.caches.open("lexify-lessons-v1");
+    await sw.caches.open("lexify-tests-v1");
     await sw.caches.open("someone-else");
     await sw.lifecycle("activate");
-    expect((await sw.caches.keys()).sort()).toEqual(["lexify-lessons-v1", "lexify-static-v1", "someone-else"]);
+    expect((await sw.caches.keys()).sort()).toEqual(["lexify-lessons-v1", "lexify-static-v1", "lexify-tests-v1", "someone-else"]);
     expect(sw.self.clients.claim).toHaveBeenCalled();
   });
 });
 
 describe("browser helpers", () => {
-  it("uses the same cache prefix as the service worker", () => {
+  it("uses the same cache prefixes as the service worker", () => {
     expect(SW_SOURCE).toContain(`\`${LESSON_CACHE_PREFIX}\${VERSION}\``);
+    expect(SW_SOURCE).toContain(`\`${TEST_CACHE_PREFIX}\${VERSION}\``);
   });
 
-  it("clears saved lessons on sign-out and nothing else", async () => {
+  it("clears saved lessons and tests on sign-out and nothing else", async () => {
     const storage = new FakeCacheStorage();
     await storage.open("lexify-lessons-v1");
+    await storage.open("lexify-tests-v1");
     await storage.open("lexify-static-v1");
-    await clearOfflineLessons(storage as unknown as CacheStorage);
+    await clearOfflinePages(storage as unknown as CacheStorage);
     expect(await storage.keys()).toEqual(["lexify-static-v1"]);
-    await expect(clearOfflineLessons(undefined)).resolves.toBeUndefined();
+    await expect(clearOfflinePages(undefined)).resolves.toBeUndefined();
   });
 
   it("registers the worker in production only", () => {

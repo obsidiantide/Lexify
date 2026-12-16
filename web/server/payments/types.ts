@@ -30,6 +30,8 @@ export type Order = {
   refundRequestedAt?: Timestamp;
   refundReason?: string;
   refundedAt?: Timestamp;
+  /** Set while an admin's refund approval is talking to the provider; see approveRefund. */
+  refundLockedAt?: Timestamp;
   refundNote?: string;
 };
 

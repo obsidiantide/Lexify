@@ -240,6 +240,7 @@ const en = {
     cannot_demote_self: "You can't remove your own admin role.",
     cannot_block_self: "You can't block yourself.",
     refund_not_allowed: "This order can't be refunded in its current state.",
+    refund_in_progress: "Another refund of this order is being processed. Refresh the page in a minute.",
     payments_unavailable: "The payment provider isn't available.",
     order_not_found: "Order not found.",
     not_found: "Not found.",

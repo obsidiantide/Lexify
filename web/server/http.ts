@@ -13,12 +13,16 @@ export class HttpError extends Error {
   }
 }
 
-/** Rejects cross-site POSTs. The session cookie is SameSite=Lax, this is a second layer. */
+/**
+ * Rejects cross-site POSTs. The session cookie is SameSite=Lax, this is a second layer.
+ * An opaque (`Origin: null`, sent by sandboxed frames and some redirects) or
+ * malformed origin is never our own page, so it is rejected too.
+ */
 export function assertSameOrigin(req: NextRequest) {
   const origin = req.headers.get("origin");
   if (!origin) return;
   const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
-  if (new URL(origin).host !== host) throw new HttpError(403, "bad_origin");
+  if (!URL.canParse(origin) || new URL(origin).host !== host) throw new HttpError(403, "bad_origin");
 }
 
 export async function readJson<T extends z.ZodType>(req: NextRequest, schema: T): Promise<z.infer<T>> {

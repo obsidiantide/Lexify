@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import logging
+import time
 from urllib.parse import parse_qsl
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -25,8 +26,29 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def validate_init_data(init_data: str, bot_token: str) -> dict | None:
-    """Validate data received from a Telegram Web App (Mini App)."""
+# Telegram stamps initData with the time the Mini App was opened. A device
+# clock a little ahead of ours is fine; one far ahead is not a real launch.
+INIT_DATA_CLOCK_SKEW_SECONDS = 60
+
+
+def validate_init_data(
+    init_data: str,
+    bot_token: str,
+    *,
+    max_age_seconds: int = 86400,
+    now: float | None = None,
+) -> dict | None:
+    """Validate data received from a Telegram Web App (Mini App).
+
+    Returns the Telegram user (a dict with an integer ``id``) only when the
+    data is signed with *bot_token* and its ``auth_date`` is at most
+    *max_age_seconds* old; otherwise ``None``. See
+    https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app
+    """
+    # With an empty token the signing key is a public constant, so anyone
+    # could sign initData for any Telegram id.
+    if not bot_token:
+        return None
     if not init_data or not isinstance(init_data, str):
         return None
     try:
@@ -47,9 +69,44 @@ def validate_init_data(init_data: str, bot_token: str) -> dict | None:
         if not hmac.compare_digest(calculated_hash, hash_val):
             return None
 
-        return json.loads(parsed_data.get("user", "{}"))
+        # A valid signature never expires, so freshness is what stops a
+        # copied initData from working as a login forever.
+        auth_date = parsed_data.get("auth_date", "")
+        if not auth_date.isdigit():
+            return None
+        age = (time.time() if now is None else now) - int(auth_date)
+        if age > max_age_seconds or age < -INIT_DATA_CLOCK_SKEW_SECONDS:
+            return None
+
+        user = json.loads(parsed_data.get("user", "{}"))
+        if not isinstance(user, dict):
+            return None
+        user_id = user.get("id")
+        if type(user_id) is not int or user_id <= 0:
+            return None
+        return user
     except Exception:
         return None
+
+
+def telegram_user_from(init_data: str) -> dict:
+    """The Telegram user behind *init_data*, or the HTTP error to answer with."""
+    if not settings.telegram_bot_token:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Telegram sign-in is not configured on this server",
+        )
+    user_data = validate_init_data(
+        init_data,
+        settings.telegram_bot_token,
+        max_age_seconds=settings.telegram_init_data_max_age_seconds,
+    )
+    if user_data is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Telegram data",
+        )
+    return user_data
 
 
 def serialize_user(user: User) -> dict:
@@ -115,15 +172,8 @@ async def telegram_login(data: TelegramAuthData, db: AsyncSession = Depends(get_
 
     Existing bot users land straight in their account with all their words.
     """
-    user_data = validate_init_data(data.initData, settings.telegram_bot_token)
-
-    if not user_data or "id" not in user_data:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid Telegram data",
-        )
-
-    telegram_id = int(user_data["id"])
+    user_data = telegram_user_from(data.initData)
+    telegram_id = user_data["id"]
     result = await db.execute(select(User).where(User.telegram_id == telegram_id))
     user = result.scalar_one_or_none()
 
@@ -148,13 +198,8 @@ async def link_telegram(
 ):
     """Attach a Telegram account to the signed-in web account, so words added
     from the bot and from the website land in the same library."""
-    user_data = validate_init_data(data.initData, settings.telegram_bot_token)
-    if not user_data or "id" not in user_data:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Telegram data"
-        )
-
-    telegram_id = int(user_data["id"])
+    user_data = telegram_user_from(data.initData)
+    telegram_id = user_data["id"]
     if current_user.telegram_id == telegram_id:
         return serialize_user(current_user)
 

@@ -185,7 +185,8 @@ The tests use an in-memory SQLite database and need no MySQL, Redis or Groq.
 
 | Variable             | Required | Description                          |
 |----------------------|----------|--------------------------------------|
-| `TELEGRAM_BOT_TOKEN` | Yes      | Telegram Bot API token               |
+| `TELEGRAM_BOT_TOKEN` | Yes      | Telegram Bot API token. The web API (`python -m app.web`) runs without it, but then Telegram Mini App sign-in answers 503 |
+| `TELEGRAM_INIT_DATA_MAX_AGE_SECONDS` | No | How long Mini App `initData` stays valid for sign-in, from its `auth_date` (default: 86400) |
 | `DATABASE_URL`       | Yes      | MySQL async connection string        |
 | `GROQ_API_KEY`       | Yes      | Groq API key for LLM access         |
 | `GROQ_MODEL`         | No       | Groq model name (default: llama-3.3-70b-versatile) |

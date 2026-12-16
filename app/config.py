@@ -9,6 +9,15 @@ class Settings(BaseSettings):
     telegram_bot_token: str = Field("", description="Telegram Bot API token")
     telegram_proxy_url: str | None = Field(None, description="Proxy URL for Telegram API (e.g. http://127.0.0.1:10808 or socks5://127.0.0.1:10808)")
 
+    telegram_init_data_max_age_seconds: int = Field(
+        86400,
+        description=(
+            "How long Telegram Mini App initData stays valid for sign-in, counted "
+            "from its auth_date. A signed initData never expires on its own, so "
+            "without a limit a copied one would work as a login forever."
+        ),
+    )
+
     # Database
     database_url: str = Field(
         "mysql+aiomysql://root:123123@localhost:3306/lexify",

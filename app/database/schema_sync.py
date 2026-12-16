@@ -28,6 +28,10 @@ _REQUIRED_COLUMNS: list[tuple[str, str, str]] = [
     ("user_words", "easiness_factor", "FLOAT NOT NULL DEFAULT 2.5"),
     ("user_words", "interval_days", "INT NOT NULL DEFAULT 0"),
     ("user_words", "repetitions", "INT NOT NULL DEFAULT 0"),
+    # ...and for self-graded collocation reviews
+    ("user_collocations", "easiness_factor", "FLOAT NOT NULL DEFAULT 2.5"),
+    ("user_collocations", "interval_days", "INT NOT NULL DEFAULT 0"),
+    ("user_collocations", "repetitions", "INT NOT NULL DEFAULT 0"),
 ]
 
 # (table, index name, DDL fragment)

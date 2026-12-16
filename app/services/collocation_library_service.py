@@ -4,8 +4,10 @@ The user pastes collocations they've found elsewhere (a phrase, optionally
 with its translation); this saves them verbatim and schedules them for
 spaced-repetition review. Practice is self-graded, Anki-style: the phrase is
 shown, the user recalls its meaning from memory, then reveals the answer and
-reports whether they knew it — there's no automatic judge to fool or to trust,
-which is the whole point of keeping this feature AI-free.
+reports how well they knew it — there's no automatic judge to fool or to trust,
+which is the whole point of keeping this feature AI-free. That self-report is
+an SM-2 quality grade, and reviews are scheduled with the same SM-2 engine as
+vocabulary words (srs_service).
 """
 
 import datetime
@@ -18,7 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app.database.models import Collocation, User, UserCollocation
-from app.services.quiz_service import CORRECT_INTERVAL, WRONG_INTERVAL
+from app.services.quiz_service import WRONG_INTERVAL
+from app.services.srs_service import PASSING_QUALITY, apply_review
 from app.services.word_service import word_service
 
 logger = logging.getLogger(__name__)
@@ -229,12 +232,22 @@ class CollocationLibraryService:
     # ─── Self-graded review (no automatic answer checking) ─────────────────
 
     async def record_answer(
-        self, session: AsyncSession, telegram_id: int, collocation_id: int, is_correct: bool
+        self, session: AsyncSession, telegram_id: int, collocation_id: int, quality: int
     ) -> UserCollocation:
-        """Apply the user's own self-report ("I knew it" / "I forgot") to SRS scheduling."""
+        """Apply the user's self-graded recall (an SM-2 quality, 0..5) to scheduling."""
         user = await word_service.get_or_create_user(session, telegram_id)
-        now = _now_utc()
+        return await self.record_answer_for_user(session, user, collocation_id, quality)
 
+    async def record_answer_for_user(
+        self, session: AsyncSession, user: User, collocation_id: int, quality: int
+    ) -> UserCollocation:
+        """Schedule the next review of a collocation with SM-2.
+
+        A pass (quality >= 3) moves the card 1, 6, then interval x EF days
+        ahead; "hard" passes lower EF so the gaps grow more slowly, "easy"
+        ones raise it. A fail resets the card and brings it back after
+        WRONG_INTERVAL, the same relearning step as vocabulary words.
+        """
         stmt = select(UserCollocation).where(
             UserCollocation.user_id == user.id, UserCollocation.collocation_id == collocation_id
         )
@@ -243,12 +256,21 @@ class CollocationLibraryService:
         if link is None:
             raise ValueError(f"Collocation {collocation_id} is not in this user's library")
 
-        if is_correct:
+        if quality >= PASSING_QUALITY:
             link.correct_count += 1
-            link.next_review = now + CORRECT_INTERVAL
         else:
             link.wrong_count += 1
-            link.next_review = now + WRONG_INTERVAL
+
+        state = apply_review(link, quality, now=_now_utc(), relearn_delay=WRONG_INTERVAL)
+        logger.info(
+            "Review collocation_id=%d user_id=%d q=%d -> EF=%.2f interval=%dd reps=%d",
+            collocation_id,
+            user.id,
+            quality,
+            state.easiness_factor,
+            state.interval_days,
+            state.repetitions,
+        )
 
         await session.flush()
         return link

@@ -21,9 +21,9 @@ from app.services.word_service import word_service
 
 logger = logging.getLogger(__name__)
 
-# Fixed intervals still used by the collocation library. Vocabulary words are
-# scheduled with SM-2 (srs_service); WRONG_INTERVAL is their relearning step.
-CORRECT_INTERVAL = datetime.timedelta(days=2)
+# Words and collocations are scheduled with SM-2 (srs_service). A failed card
+# comes back after WRONG_INTERVAL instead of SM-2's one day, so it is
+# relearned the same day.
 WRONG_INTERVAL = datetime.timedelta(hours=1)
 
 # Minimum similarity ratio to accept a fuzzy answer

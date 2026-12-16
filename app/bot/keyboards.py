@@ -1,5 +1,10 @@
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
+from app.services.srs_service import (
+    QUALITY_SELF_EASY,
+    QUALITY_SELF_FORGOT,
+    QUALITY_SELF_HARD,
+)
 from app.constants import (  # noqa: F401  (re-exported for bot modules)
     LANGUAGES,
     LEARNING_LANGUAGES,
@@ -225,14 +230,38 @@ def colloc_front_keyboard(
     ])
 
 
+# Self-grade buttons on a revealed collocation card, as SM-2 qualities.
+# Callback data names the grade rather than the number, so a change of the
+# quality scale never changes what an old button in the chat means.
+COLLOC_GRADES: dict[str, int] = {
+    "forgot": QUALITY_SELF_FORGOT,
+    "hard": QUALITY_SELF_HARD,
+    "easy": QUALITY_SELF_EASY,
+}
+# Cards sent before SM-2 had two buttons: ":1" = "I knew it", ":0" = "I forgot it".
+# A plain "I knew it" is read as a good pass (4), between "hard" and "easy".
+_LEGACY_COLLOC_GRADES: dict[str, int] = {"1": 4, "0": QUALITY_SELF_FORGOT}
+
+
 def colloc_grade_keyboard(
-    label_knew: str = "✅ I knew it", label_forgot: str = "❌ I forgot it"
+    label_easy: str = "✅ Knew it easily",
+    label_hard: str = "🤔 Knew it, with effort",
+    label_forgot: str = "❌ I forgot it",
 ) -> InlineKeyboardMarkup:
     """Inline keyboard shown after revealing the answer — user self-grades."""
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton(label_knew, callback_data=f"{COLLOC_GRADE}:1")],
-        [InlineKeyboardButton(label_forgot, callback_data=f"{COLLOC_GRADE}:0")],
+        [InlineKeyboardButton(label_easy, callback_data=f"{COLLOC_GRADE}:easy")],
+        [InlineKeyboardButton(label_hard, callback_data=f"{COLLOC_GRADE}:hard")],
+        [InlineKeyboardButton(label_forgot, callback_data=f"{COLLOC_GRADE}:forgot")],
     ])
+
+
+def parse_colloc_grade(callback_data: str | None) -> int | None:
+    """Turn a grade button's callback data into an SM-2 quality, or None if unknown."""
+    prefix, _, grade = (callback_data or "").partition(":")
+    if prefix != COLLOC_GRADE:
+        return None
+    return COLLOC_GRADES.get(grade, _LEGACY_COLLOC_GRADES.get(grade))
 
 
 def colloc_library_pagination_keyboard(page: int, total_pages: int) -> InlineKeyboardMarkup | None:

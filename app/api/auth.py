@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import get_current_user, get_db, require_jwt_secret
 from app.api.schemas import (
     LoginRequest,
     RegisterRequest,
@@ -24,6 +24,10 @@ from app.database.models import User
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+# Routes that hand out a token check the secret before touching the database,
+# so a misconfigured server answers 503 without creating half an account.
+_issues_token = [Depends(require_jwt_secret)]
 
 
 # Telegram stamps initData with the time the Mini App was opened. A device
@@ -126,7 +130,12 @@ def serialize_user(user: User) -> dict:
     }
 
 
-@router.post("/register", response_model=Token, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=Token,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=_issues_token,
+)
 async def register(data: RegisterRequest, db: AsyncSession = Depends(get_db)):
     """Create a new web account and return an access token."""
     existing = await db.execute(select(User).where(User.email == data.email))
@@ -151,7 +160,7 @@ async def register(data: RegisterRequest, db: AsyncSession = Depends(get_db)):
     return Token(access_token=create_access_token(user.id))
 
 
-@router.post("/login", response_model=Token)
+@router.post("/login", response_model=Token, dependencies=_issues_token)
 async def login(data: LoginRequest, db: AsyncSession = Depends(get_db)):
     """Authenticate with email and password."""
     result = await db.execute(select(User).where(User.email == data.email))
@@ -166,7 +175,7 @@ async def login(data: LoginRequest, db: AsyncSession = Depends(get_db)):
     return Token(access_token=create_access_token(user.id))
 
 
-@router.post("/telegram", response_model=Token)
+@router.post("/telegram", response_model=Token, dependencies=_issues_token)
 async def telegram_login(data: TelegramAuthData, db: AsyncSession = Depends(get_db)):
     """Authenticate via Telegram Mini App ``initData``.
 

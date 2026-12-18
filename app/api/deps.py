@@ -6,14 +6,13 @@ from jose import JWTError, jwt
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.security import ALGORITHM
-from app.config import settings
+from app.api.security import ALGORITHM, JwtSecretNotConfigured, jwt_signing_key
 from app.database.models import User
 from app.database.session import async_session_factory
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
-__all__ = ["get_db", "get_current_user", "ALGORITHM", "bearer_scheme"]
+__all__ = ["get_db", "get_current_user", "require_jwt_secret", "ALGORITHM", "bearer_scheme"]
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
@@ -27,9 +26,21 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
             raise
 
 
+def require_jwt_secret() -> str:
+    """The JWT signing key, or 503 when the server has no trustworthy one."""
+    try:
+        return jwt_signing_key()
+    except JwtSecretNotConfigured:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Sign-in is not configured on this server",
+        )
+
+
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),
+    signing_key: str = Depends(require_jwt_secret),
 ) -> User:
     """Resolve the authenticated user from the ``Authorization: Bearer`` header."""
     credentials_exception = HTTPException(
@@ -41,7 +52,7 @@ async def get_current_user(
         raise credentials_exception
 
     try:
-        payload = jwt.decode(credentials.credentials, settings.jwt_secret, algorithms=[ALGORITHM])
+        payload = jwt.decode(credentials.credentials, signing_key, algorithms=[ALGORITHM])
     except JWTError:
         raise credentials_exception
 

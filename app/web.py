@@ -16,6 +16,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import api_router
+from app.api.security import jwt_secret_problem
 from app.config import settings
 from app.database.session import close_db, init_db
 from app.services.cache_service import cache_service
@@ -27,11 +28,12 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-if settings.jwt_secret == "supersecretkeyforjwt":
+_jwt_problem = jwt_secret_problem(settings.jwt_secret)
+if _jwt_problem:
     logger.warning(
-        "JWT_SECRET is using the hardcoded default value — anyone can forge a "
-        "valid auth token for ANY user with this well-known secret. Set "
-        "JWT_SECRET in .env before exposing this API publicly."
+        "%s. Sign-in and every authenticated route will answer 503 until "
+        "JWT_SECRET is set to a random value of at least 32 characters.",
+        _jwt_problem,
     )
 
 

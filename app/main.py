@@ -15,6 +15,7 @@ from app.bot.reminders import daily_review_reminder, word_of_the_day
 from app.config import settings
 from app.database.session import close_db, init_db
 from app.api.router import api_router
+from app.api.security import jwt_secret_problem, webhook_rejection_status
 from app.services.cache_service import cache_service
 
 # ─── Logging ──────────────────────────────────────────────────────────────────
@@ -34,13 +35,13 @@ if not settings.telegram_bot_token:
         "To serve only the website API, run `python -m app.web` instead."
     )
 
-if settings.jwt_secret == "supersecretkeyforjwt":
+_jwt_problem = jwt_secret_problem(settings.jwt_secret)
+if _jwt_problem:
     logger.warning(
-        "JWT_SECRET is using the hardcoded default value. This process also "
-        "serves the web API (/api/*) on the same port — anyone can forge a "
-        "valid auth token for ANY user (read their words, IELTS essays, chat "
-        "history) using this well-known secret. Set JWT_SECRET in .env before "
-        "exposing this bot's port publicly."
+        "%s. The web API (/api/*) served by this process will answer 503 to "
+        "sign-in and to every authenticated route until JWT_SECRET is set to a "
+        "random value of at least 32 characters.",
+        _jwt_problem,
     )
 
 bot_request = HTTPXRequest(
@@ -122,16 +123,12 @@ async def lifespan(app: FastAPI):
         if not settings.webhook_url:
             raise ValueError("WEBHOOK_URL must be set when BOT_MODE=webhook")
         if not settings.webhook_secret:
-            logger.warning(
-                "WEBHOOK_SECRET is not set. The /webhook endpoint will accept "
-                "unauthenticated requests — anyone who finds the URL can send "
-                "forged updates impersonating any Telegram user. Set WEBHOOK_SECRET "
-                "before running this in production."
-            )
+            # Without it /webhook could not tell Telegram from anyone else.
+            raise ValueError("WEBHOOK_SECRET must be set when BOT_MODE=webhook")
         webhook_path = f"{settings.webhook_url}/webhook"
         await bot_app.bot.set_webhook(
             url=webhook_path,
-            secret_token=settings.webhook_secret or None,
+            secret_token=settings.webhook_secret,
         )
         logger.info("Webhook set to %s", webhook_path)
         await bot_app.start()
@@ -177,15 +174,18 @@ app.include_router(api_router, prefix="/api")
 async def telegram_webhook(request: Request) -> Response:
     """Receive Telegram updates via webhook (production mode).
 
-    Verifies Telegram's secret-token header when WEBHOOK_SECRET is configured,
-    so this endpoint can't be used to inject forged updates (e.g. impersonating
-    another user's telegram_id) by anyone who guesses or discovers the URL.
+    Accepts a request only in webhook mode and only with Telegram's secret
+    token header, so nobody who finds the URL can inject forged updates
+    (e.g. impersonating another user's telegram_id).
     """
-    if settings.webhook_secret:
-        provided = request.headers.get("X-Telegram-Bot-Api-Secret-Token")
-        if provided != settings.webhook_secret:
-            logger.warning("Rejected /webhook request with invalid secret token")
-            return Response(status_code=401)
+    rejection = webhook_rejection_status(
+        request.headers.get("X-Telegram-Bot-Api-Secret-Token"),
+        expected=settings.webhook_secret,
+        bot_mode=settings.bot_mode,
+    )
+    if rejection is not None:
+        logger.warning("Rejected /webhook request (%d)", rejection)
+        return Response(status_code=rejection)
 
     data = await request.json()
     update = Update.de_json(data, bot_app.bot)

@@ -1,6 +1,19 @@
+<p align="center"><img src="logo.png" width="96" alt="Lexify logo"></p>
+
 # Lexify 📖
 
+[![Bot CI](https://github.com/obsidiantide/Lexify/actions/workflows/bot.yml/badge.svg?branch=main)](https://github.com/obsidiantide/Lexify/actions/workflows/bot.yml)
+[![Web CI](https://github.com/obsidiantide/Lexify/actions/workflows/web.yml/badge.svg?branch=main)](https://github.com/obsidiantide/Lexify/actions/workflows/web.yml)
+[![Release](https://img.shields.io/github/v/release/obsidiantide/Lexify?sort=semver)](https://github.com/obsidiantide/Lexify/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
+![Firebase](https://img.shields.io/badge/Firebase-FFCA28?logo=firebase&logoColor=black)
+
 **A multilingual Telegram bot for learning vocabulary, powered by Groq AI with themed word packs and spaced repetition.**
+
+**[Open the IELTS web platform](https://lexify-eight.vercel.app)**
 
 > The IELTS website and learning platform lives in [`web/`](web/README.md): how to run it, deploy it and add content is described there.
 
@@ -196,4 +209,4 @@ The tests use an in-memory SQLite database and need no MySQL, Redis or Groq.
 
 ## License
 
-MIT
+[MIT](LICENSE) © 2026 Muzaffar Nasirov

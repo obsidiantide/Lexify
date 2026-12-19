@@ -42,7 +42,7 @@ jobs:
           key: modules-${{ runner.os }}-node22-${{ hashFiles('web/package-lock.json') }}
       - if: steps.modules.outputs.cache-hit != 'true'
         run: npm ci
-      # The emulator jars firebase-tools downloads on first use (Firestore ~60 MB).
+      # The emulator jars firebase-tools downloads on first use (the Firestore jar is ~130 MB).
       # The firebase-tools version is pinned by the lockfile, so is the jar.
       - name: Cache Firebase emulators
         uses: actions/cache@v4
@@ -62,5 +62,8 @@ jobs:
       - run: npm run build
       # After the build, so the generated route types exist.
       - run: npm run typecheck
-      - name: Tests (content, scoring, security rules)
-        run: npx firebase emulators:exec --only auth,firestore --project demo-lexify "npx vitest run tests"
+      # Unit tests first: they need no emulators and fail in seconds.
+      - name: Unit tests
+        run: npm test
+      - name: Emulator tests (security rules, scoring lock, refunds, share links)
+        run: npm run test:emulators

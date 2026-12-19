@@ -51,7 +51,14 @@ class Settings(BaseSettings):
             "Update payloads impersonating any Telegram user. Required for BOT_MODE=webhook."
         ),
     )
-    jwt_secret: str = Field("supersecretkeyforjwt", description="JWT secret key for Web API")
+    jwt_secret: str = Field(
+        "",
+        description=(
+            "Secret that signs web API tokens: random, at least 32 characters. "
+            "While it is unset, a published placeholder or too short, sign-in and "
+            "every authenticated route answer 503 rather than trust forgeable tokens."
+        ),
+    )
 
     # Web platform
     web_port: int = Field(8001, description="Port for the standalone web API (app.web)")

@@ -104,6 +104,7 @@ Edit `.env` and fill in your values:
 TELEGRAM_BOT_TOKEN=123456:ABC-DEF...
 DATABASE_URL=mysql+aiomysql://root:password@localhost:3306/lexify
 GROQ_API_KEY=gsk_...
+JWT_SECRET=  # python -c "import secrets; print(secrets.token_urlsafe(32))"
 LOG_LEVEL=INFO
 BOT_MODE=polling
 ```
@@ -126,7 +127,13 @@ Set in your `.env`:
 ```env
 BOT_MODE=webhook
 WEBHOOK_URL=https://yourdomain.com
+WEBHOOK_SECRET=a-long-random-string
 ```
+
+The bot refuses to start in webhook mode without `WEBHOOK_SECRET`. Telegram
+sends it back in the `X-Telegram-Bot-Api-Secret-Token` header, and `/webhook`
+drops every request without it (401). In polling mode `/webhook` answers 404
+to everything, because Telegram never calls it then.
 
 Then deploy behind a reverse proxy (e.g., nginx) pointing to port 8000.
 
@@ -193,6 +200,8 @@ The tests use an in-memory SQLite database and need no MySQL, Redis or Groq.
 | `LOG_LEVEL`          | No       | Logging level (default: INFO)        |
 | `BOT_MODE`           | No       | `polling` or `webhook` (default: polling) |
 | `WEBHOOK_URL`        | No       | Required when BOT_MODE=webhook       |
+| `WEBHOOK_SECRET`     | No       | Required when BOT_MODE=webhook: Telegram's secret token for `/webhook` (letters, digits, `_` and `-`, up to 256 characters) |
+| `JWT_SECRET`         | For the web API | Signs web API tokens: random, at least 32 characters. While it is unset, a published placeholder or shorter, sign-in and every authenticated `/api` route answer 503 |
 
 ## License
 

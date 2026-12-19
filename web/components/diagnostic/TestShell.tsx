@@ -1,13 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, CloudOff, Expand, Loader2, LogOut, Timer } from "lucide-react";
 import { LogoMark } from "@/components/Logo";
 import { Dialog } from "@/components/ui/Dialog";
 import { useI18n } from "@/components/i18n";
 import { enterFullscreen, exitFullscreen } from "@/lib/fullscreen";
-import { fmt } from "@/lib/i18n/format";
+import { fmt, plural } from "@/lib/i18n/format";
+import { crossedTimeWarning } from "@/lib/time-warning";
 import { formatClock } from "./useCountdown";
 
 export type SaveState = "idle" | "saving" | "saved" | "error";
@@ -37,7 +38,7 @@ export function TestShell({
   exitUrl: string;
   children: React.ReactNode;
 }) {
-  const { m } = useI18n();
+  const { locale, m } = useI18n();
   const t = m.diag.test;
   const router = useRouter();
   const [exitOpen, setExitOpen] = useState(false);
@@ -61,6 +62,16 @@ export function TestShell({
 
   const low = secondsLeft != null && secondsLeft <= 300;
 
+  // Screen readers hear "10 minutes left" once instead of a clock ticking every second.
+  const [warning, setWarning] = useState("");
+  const previousLeft = useRef<number | null>(null);
+  useEffect(() => {
+    if (secondsLeft == null) return;
+    const minutes = crossedTimeWarning(previousLeft.current, secondsLeft);
+    previousLeft.current = secondsLeft;
+    if (minutes != null) setWarning(fmt(plural(locale, minutes, t.timeWarning), { n: minutes }));
+  }, [secondsLeft, locale, t.timeWarning]);
+
   return (
     <div className="flex min-h-dvh flex-col bg-paper">
       <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
@@ -77,12 +88,16 @@ export function TestShell({
           {secondsLeft != null && (
             <span
               className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-sm font-bold tabular-nums ${low ? "bg-danger/10 text-danger" : "bg-sand"}`}
-              aria-label={t.timeLeft}
               role="timer"
             >
-              <Timer className="h-4 w-4" /> {formatClock(secondsLeft)}
+              <Timer className="h-4 w-4" />
+              <span className="sr-only">{t.timeLeft}: </span>
+              {formatClock(secondsLeft)}
             </span>
           )}
+          <span className="sr-only" role="status">
+            {warning}
+          </span>
 
           {!isFull && (
             <button onClick={enterFullscreen} className="hidden rounded-full p-2 hover:bg-sand sm:block" aria-label={t.fullscreen} title={t.fullscreen}>
@@ -98,7 +113,7 @@ export function TestShell({
             </button>
           )}
         </div>
-        {saveState === "error" && <p className="bg-danger/10 px-4 py-1 text-center text-xs text-danger sm:hidden">{t.saveFailed}</p>}
+        {saveState === "error" && <p role="alert" className="bg-danger/10 px-4 py-1 text-center text-xs text-danger sm:hidden">{t.saveFailed}</p>}
       </header>
 
       <div className="flex-1">{children}</div>

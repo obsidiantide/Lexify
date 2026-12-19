@@ -106,7 +106,7 @@ export function ObjectiveTest({
     >
       {(timeUp || submitting) && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-paper/80 backdrop-blur-sm">
-          <p className="card flex items-center gap-3 px-6 py-4 font-semibold">
+          <p role="status" className="card flex items-center gap-3 px-6 py-4 font-semibold">
             <Loader2 className="h-5 w-5 animate-spin" /> {waiting ? t.waitingForConnection : timeUp ? t.timeUp : t.submitting}
           </p>
         </div>
@@ -120,6 +120,7 @@ export function ObjectiveTest({
               <button
                 key={k}
                 onClick={() => setTab(k)}
+                aria-pressed={tab === k}
                 className={`flex-1 py-3 text-sm font-bold ${tab === k ? "border-b-2 border-ink text-ink" : "text-muted"}`}
               >
                 {t[k]}
@@ -149,25 +150,42 @@ export function ObjectiveTest({
         </div>
       )}
 
-      <nav className="sticky bottom-0 z-20 border-t border-line bg-surface/95 backdrop-blur">
+      <nav aria-label={t.questions} className="sticky bottom-0 z-20 border-t border-line bg-surface/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-3 py-2 sm:px-6">
           <span className="shrink-0 text-xs font-semibold text-muted">{fmt(t.answered, { n: answered, total: questions.length })}</span>
           <div className="flex gap-1 overflow-x-auto py-1">
-            {questions.map((q) => (
-              <button
-                key={q.id}
-                onClick={() => {
-                  setTab("questions");
-                  requestAnimationFrame(() => document.getElementById(`q-${q.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
-                }}
-                className={`h-8 w-8 shrink-0 rounded-lg text-xs font-bold ${answers[q.id]?.trim() ? "bg-ink text-white" : "bg-sand text-ink/70"}`}
-              >
-                {q.number}
-              </button>
-            ))}
+            {questions.map((q) => {
+              const done = !!answers[q.id]?.trim();
+              return (
+                <button
+                  key={q.id}
+                  onClick={() => {
+                    setTab("questions");
+                    requestAnimationFrame(() => focusQuestion(q.id));
+                  }}
+                  aria-label={`${fmt(t.question, { n: q.number })}, ${done ? t.questionAnswered : t.questionUnanswered}`}
+                  className={`h-8 w-8 shrink-0 rounded-lg text-xs font-bold ${done ? "bg-ink text-white" : "bg-sand text-ink/70"}`}
+                >
+                  {q.number}
+                </button>
+              );
+            })}
           </div>
         </div>
       </nav>
     </TestShell>
   );
+}
+
+/**
+ * Scrolls to a question and moves keyboard focus into it, so the next Tab or
+ * arrow key answers that question instead of returning to the navigator.
+ */
+function focusQuestion(id: string) {
+  const box = document.getElementById(`q-${id}`);
+  if (!box) return;
+  box.scrollIntoView({ behavior: "smooth", block: "center" });
+  // In a radio group the checked option is the one that takes focus, as with the Tab key.
+  const control = box.querySelector<HTMLElement>("input:checked") ?? box.querySelector<HTMLElement>("input, select");
+  control?.focus({ preventScroll: true });
 }

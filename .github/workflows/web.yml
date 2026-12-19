@@ -31,8 +31,34 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - run: npm ci
+      # node_modules keyed by the exact lockfile: on a hit `npm ci` is skipped.
+      # The npm cache above only saves the download; extracting firebase-tools
+      # and the rest still took 60-80 s of every run.
+      - name: Cache node_modules
+        id: modules
+        uses: actions/cache@v4
+        with:
+          path: web/node_modules
+          key: modules-${{ runner.os }}-node22-${{ hashFiles('web/package-lock.json') }}
+      - if: steps.modules.outputs.cache-hit != 'true'
+        run: npm ci
+      # The emulator jars firebase-tools downloads on first use (Firestore ~60 MB).
+      # The firebase-tools version is pinned by the lockfile, so is the jar.
+      - name: Cache Firebase emulators
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ hashFiles('web/package-lock.json') }}
+          restore-keys: firebase-emulators-
       - run: npm run lint
+      # Next.js reuses compiled modules from .next/cache between builds. A new
+      # key per commit saves the newest cache; restore-keys picks the latest one.
+      - name: Cache Next.js build
+        uses: actions/cache@v4
+        with:
+          path: web/.next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}-${{ github.sha }}
+          restore-keys: next-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}-
       - run: npm run build
       # After the build, so the generated route types exist.
       - run: npm run typecheck

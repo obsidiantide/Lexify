@@ -310,9 +310,12 @@ Google Analytics 4 на продакшне работает сразу, со с�
 ```bash
 npm run lint         # ESLint
 npm run typecheck    # TypeScript
-npm test             # контент (ключи ответов, переводы), подсчёт баллов и цены, без эмуляторов
-npm run test:rules   # то же плюс правила Firestore, ссылки «Поделиться» и возвраты (нужны запущенные эмуляторы)
+npm test             # юнит-тесты: контент (ключи ответов, переводы), подсчёт баллов, цены, разметка; без эмуляторов, пара секунд
+npm run test:emulators  # тесты на эмуляторах: правила Firestore, блокировка оценивания, возвраты, ссылки «Поделиться» (сам запускает и гасит эмуляторы Auth и Firestore)
+npm run test:rules   # все тесты сразу, если эмуляторы уже запущены (`npm run emulators` в другом терминале)
 npm run build        # production-сборка
 ```
 
-Те же проверки GitHub Actions запускает на каждый pull request и пуш в `main` (`.github/workflows/web.yml`).
+Тесты делятся на два проекта Vitest (`vitest.config.ts`): `unit` и `emulator`. Файл попадает в `emulator`, если в нём на верхнем уровне есть строка `process.env.FIRESTORE_EMULATOR_HOST ??= "…"` (или то же с `FIREBASE_AUTH_EMULATOR_HOST`) — её и так пишет каждый тест на эмуляторах, поэтому список файлов вручную вести не нужно (`tests/support/emulator-files.ts`). Если эмуляторы не запущены, проект `emulator` сразу останавливается с одним сообщением, что запустить, а не ждёт таймаута в каждом тесте (`tests/support/require-emulators.ts`).
+
+Те же проверки GitHub Actions запускает на каждый pull request и пуш в `main` (`.github/workflows/web.yml`): сначала юнит-тесты, потом тесты на эмуляторах. `node_modules`, jar-файлы эмуляторов и `.next/cache` кэшируются: пока `package-lock.json` не менялся, `npm ci` пропускается.

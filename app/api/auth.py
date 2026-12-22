@@ -20,6 +20,7 @@ from app.api.schemas import (
 from app.api.security import create_access_token, hash_password, verify_password
 from app.config import settings
 from app.database.models import User
+from app.services.activity_service import activity_service
 
 logger = logging.getLogger(__name__)
 
@@ -125,7 +126,9 @@ def serialize_user(user: User) -> dict:
         "ui_language": user.ui_language,
         "learning_language": user.learning_language,
         "daily_goal": user.daily_goal,
-        "streak_days": user.streak_days,
+        # The stored counter only changes on activity, so after a missed day
+        # it still holds the old run; report the streak as of today instead.
+        "streak_days": activity_service.current_streak(user),
         "created_at": user.created_at,
     }
 

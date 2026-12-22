@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.models import User, UserWord, Word
 from app.database.session import async_session_factory
+from app.services.activity_service import activity_service
 from app.services.groq_service import WordExplanation, ReverseTranslation, groq_service
 
 logger = logging.getLogger(__name__)
@@ -55,6 +56,10 @@ class WordService:
     ) -> tuple[UserWord, bool]:
         """Link a word to a user's vocabulary.
 
+        A new link counts as a word added today in the activity rollup and
+        streak. Every way of saving a word (the Telegram chat, the Mini App,
+        topic packs) ends here, so each one counts the same.
+
         Returns:
             Tuple of (UserWord, created) where created is True if the link is new.
         """
@@ -71,6 +76,7 @@ class WordService:
         user_word = UserWord(user_id=user.id, word_id=word.id)
         session.add(user_word)
         await session.flush()
+        await activity_service.record(session, user, words_added=1)
         logger.info("Linked word_id=%d to user_id=%d", word.id, user.id)
         return user_word, True
 

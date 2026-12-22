@@ -11,12 +11,14 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.api import auth as auth_module
 from app.api import quiz as quiz_module
 from app.api import users as users_module
+from app.api import words as words_module
 from app.api.deps import get_db
 from app.api.security import create_access_token
 from app.database.models import Base, User, UserWord, Word
 from app.services import activity_service as activity_module
 from app.services.quiz_service import quiz_service
 from app.services.srs_service import QUALITY_PERFECT, QUALITY_SKIPPED, QUALITY_WRONG
+from app.services.word_service import word_service
 
 TODAY = datetime.date(2026, 3, 4)
 
@@ -45,6 +47,7 @@ def api(monkeypatch):
     app.include_router(auth_module.router, prefix="/auth")
     app.include_router(users_module.router, prefix="/users")
     app.include_router(quiz_module.router, prefix="/quiz")
+    app.include_router(words_module.router, prefix="/words")
     app.dependency_overrides[get_db] = override_get_db
 
     def add_user(**fields):
@@ -57,7 +60,9 @@ def api(monkeypatch):
 
         return asyncio.run(insert())
 
-    def add_word(uid, word="resilient", translation="устойчивый"):
+    def add_word(uid=None, word="resilient", translation="устойчивый"):
+        """A dictionary word, in ``uid``'s library when a uid is given."""
+
         async def insert():
             async with factory() as session:
                 entry = Word(
@@ -69,7 +74,8 @@ def api(monkeypatch):
                 )
                 session.add(entry)
                 await session.flush()
-                session.add(UserWord(user_id=uid, word_id=entry.id))
+                if uid is not None:
+                    session.add(UserWord(user_id=uid, word_id=entry.id))
                 await session.commit()
                 return entry.id
 
@@ -179,3 +185,40 @@ def test_chat_practice_keeps_the_streak_going(api):
     word_id = api.add_word(uid)
     api.in_session(lambda session: quiz_service.record_answer(session, 777, word_id, 5))
     assert get(api, "/users/me", uid)["streak_days"] == 7
+
+
+# ─── Saved words ─────────────────────────────────────────────────────────────
+# The words are already in the shared dictionary, so no request reaches Groq.
+
+
+def words_today(api, uid):
+    return get(api, "/users/me/stats", uid)["words_today"]
+
+
+def test_words_saved_on_the_website_count_once_each(api):
+    uid = api.add_user(email="a@example.com")
+    api.add_word(word="resilient")
+    api.add_word(word="scarce", translation="редкий")
+    response = api.post(
+        "/words/",
+        json={"words": ["resilient", "scarce", "resilient"]},
+        headers={"Authorization": f"Bearer {create_access_token(uid)}"},
+    )
+    assert response.json() == {"added": 2, "already_known": 1, "failed": []}
+    assert words_today(api, uid) == 2
+
+
+def test_a_word_saved_in_the_telegram_chat_counts_towards_today(api):
+    uid = api.add_user(telegram_id=777, email="a@example.com")
+    api.add_word(word="resilient")
+
+    def save(session):
+        return word_service.process_word(session, 777, "resilient")
+
+    _, created = api.in_session(save)
+    assert created
+    _, created = api.in_session(save)  # sending the same word again adds nothing
+    assert not created
+
+    assert words_today(api, uid) == 1
+    assert get(api, "/users/me", uid)["streak_days"] == 1

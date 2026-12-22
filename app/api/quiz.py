@@ -16,7 +16,6 @@ from app.api.schemas import (
 )
 from app.constants import MODE_CHOICES, MODE_CLASSIC, MODE_REVERSE, QUIZ_MODES
 from app.database.models import User, UserWord
-from app.services.activity_service import activity_service
 from app.services.quiz_service import primary_variant, quiz_service
 from app.services.srs_service import PASSING_QUALITY, QUALITY_RECOGNISED, QUALITY_WRONG
 
@@ -106,9 +105,6 @@ async def submit_answer(
 
     updated = await quiz_service.record_answer_for_user(
         db, current_user, data.word_id, quality
-    )
-    await activity_service.record(
-        db, current_user, reviews=1, correct=1 if is_correct else 0
     )
 
     return AnswerResponse(

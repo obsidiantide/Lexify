@@ -26,7 +26,7 @@ Lexify is an AI-powered language learning ecosystem combining a Telegram Mini Ap
 - [ ] **Lexify Web Clipper Extension**: Chrome & Firefox extension to look up and save any word directly from web articles.
 - [ ] **PWA Offline Mode**: Installable web app; lessons a student has opened stay readable offline (service worker cache, newest 30 lessons, cleared on sign-out). Answers in Reading, Listening and Writing tests survive a dropped connection: kept in a local draft until the server confirms them, autosave and submit retried with backoff and as soon as the browser is back online. A running test can be reloaded without a connection: the service worker keeps the test page, answers typed since come back from the local draft, and the timer does not gain time from the old page. Next: starting a practice test offline (task cached in advance, scored on reconnect).
 - [ ] **Community Pack Marketplace**: User-curated vocabulary lists with rating and one-click import.
-- [ ] **IELTS Speaking AI Simulator**: Interactive voice-to-voice mock speaking tests with instant pronunciation and fluency feedback.
+- [ ] **IELTS Speaking AI Simulator**: Interactive voice-to-voice mock speaking tests with instant pronunciation and fluency feedback. Done: web Speaking results show fluency measures counted from the transcripts (speech rate, fillers, repeated words, overall and per answer), and the AI examiner gets the same numbers as evidence for Fluency and Coherence. Next: pronunciation feedback from the audio itself (a transcript cannot show it), then a voice-to-voice examiner that asks follow-up questions.
 
 ---
 

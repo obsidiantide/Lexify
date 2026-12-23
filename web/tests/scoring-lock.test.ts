@@ -97,6 +97,9 @@ async function until(check: () => boolean) {
 let n = 0;
 async function attempt(task: PracticeTask, extra: Partial<Attempt>) {
   const uid = `lock-user-${Date.now()}-${++n}`;
+  // A personal AI limit, so these tests do not depend on config/ai, which
+  // tests/ai-usage.test.ts lowers to 1 while it runs in parallel on the same emulator.
+  await db().doc(`users/${uid}/private/state`).set({ aiMonthlyLimit: 100 });
   const ref = db().collection("attempts").doc();
   const now = Date.now();
   await ref.set({

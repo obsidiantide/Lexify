@@ -68,6 +68,11 @@ beforeAll(async () => {
   await admin.doc("attempts/theirs").set({ uid: otherUid, status: "submitted", band: 7 });
   await admin.doc("answerKeys/reading-1").set({ answers: ["A"] });
   await admin.doc("promoCodes/FREE").set({ percent: 100 });
+  await admin.doc(`users/${otherUid}/private/state`).set({ role: "student" });
+  await admin.doc(`progress/${uid}`).set({ overall: 6 });
+  await admin.doc(`progress/${otherUid}`).set({ overall: 7 });
+  await admin.doc("orders/mine").set({ uid, status: "paid" });
+  await admin.doc("orders/theirs").set({ uid: otherUid, status: "paid" });
   await admin.doc("courses/rules-live").set({ title: "Live", published: true });
   await admin.doc("courses/rules-draft").set({ title: "Draft", published: false });
   await admin.doc("lessons/rules-live").set({ courseId: "rules-live", title: "Live", published: true });
@@ -99,6 +104,57 @@ describe("profile", () => {
   it("cannot write role, access or diagnostic state", async () => {
     await denied(setDoc(doc(fs, `users/${uid}/private/state`), { role: "admin" }));
     await denied(updateDoc(doc(fs, `users/${uid}/private/state`), { access: { "ielts-academic": { until: new Date(2100, 0) } } }));
+  });
+});
+
+describe("profile limits", () => {
+  it("cannot create or delete a profile document", async () => {
+    await denied(setDoc(doc(fs, `users/${uid}`), { displayName: "Me", locale: "en" }));
+    await denied(deleteDoc(doc(fs, `users/${uid}`)));
+  });
+  it("cannot write someone else's profile", async () => {
+    await denied(updateDoc(doc(fs, `users/${otherUid}`), { displayName: "Taken over" }));
+  });
+  it("accepts a name of up to 80 characters and nothing longer or non-text", async () => {
+    await updateDoc(doc(fs, `users/${uid}`), { displayName: "a".repeat(80) });
+    await denied(updateDoc(doc(fs, `users/${uid}`), { displayName: "a".repeat(81) }));
+    await denied(updateDoc(doc(fs, `users/${uid}`), { displayName: 42 }));
+    await denied(updateDoc(doc(fs, `users/${uid}`), { displayName: null }));
+  });
+  it("allows updatedAt alongside the profile fields, but not a role on the profile", async () => {
+    await updateDoc(doc(fs, `users/${uid}`), { locale: "az", updatedAt: new Date() });
+    await denied(updateDoc(doc(fs, `users/${uid}`), { displayName: "Me", role: "admin" }));
+  });
+  it("cannot read another user's private state", async () => {
+    expect((await getDoc(doc(fs, `users/${uid}/private/state`))).data()?.role).toBe("student");
+    await denied(getDoc(doc(fs, `users/${otherUid}/private/state`)));
+  });
+  it("gives a signed-out visitor no profile data", async () => {
+    await denied(getDoc(doc(guest, `users/${uid}`)));
+    await denied(getDoc(doc(guest, `users/${uid}/private/state`)));
+  });
+});
+
+describe("own records only", () => {
+  it("can read own progress but not someone else's", async () => {
+    expect((await getDoc(doc(fs, `progress/${uid}`))).data()?.overall).toBe(6);
+    await denied(getDoc(doc(fs, `progress/${otherUid}`)));
+  });
+  it("can read own orders but not someone else's, and cannot mark one paid", async () => {
+    expect((await getDoc(doc(fs, "orders/mine"))).data()?.status).toBe("paid");
+    await denied(getDoc(doc(fs, "orders/theirs")));
+    await denied(updateDoc(doc(fs, "orders/mine"), { status: "refunded" }));
+  });
+  it("can list own attempts and orders only with a uid filter", async () => {
+    const mine = await getDocs(query(collection(fs, "attempts"), where("uid", "==", uid)));
+    expect(mine.docs.map((d) => d.id)).toEqual(["mine"]);
+    await denied(getDocs(collection(fs, "attempts")));
+    await denied(getDocs(query(collection(fs, "orders"), where("uid", "==", otherUid))));
+  });
+  it("gives a signed-out visitor no attempts, progress or orders", async () => {
+    await denied(getDoc(doc(guest, "attempts/mine")));
+    await denied(getDoc(doc(guest, `progress/${uid}`)));
+    await denied(getDoc(doc(guest, "orders/mine")));
   });
 });
 

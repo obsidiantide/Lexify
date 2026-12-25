@@ -26,7 +26,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
-      # The Firestore and Auth emulators need Java.
+      # The Firestore, Auth and Storage emulators need Java.
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -65,5 +65,5 @@ jobs:
       # Unit tests first: they need no emulators and fail in seconds.
       - name: Unit tests
         run: npm test
-      - name: Emulator tests (security rules, scoring lock, refunds, share links)
+      - name: Emulator tests (Firestore and Storage rules, scoring lock, refunds, share links)
         run: npm run test:emulators

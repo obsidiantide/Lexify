@@ -6,7 +6,7 @@ import { join, relative, sep } from "node:path";
  * file, before it imports firebase: `process.env.FIRESTORE_EMULATOR_HOST ??= "…"`.
  * That line is what sorts a file into the emulator project.
  */
-export const EMULATOR_MARKER = /^process\.env\.(FIRESTORE|FIREBASE_AUTH)_EMULATOR_HOST \?\?=/m;
+export const EMULATOR_MARKER = /^process\.env\.(FIRESTORE|FIREBASE_AUTH|FIREBASE_STORAGE)_EMULATOR_HOST \?\?=/m;
 
 const TEST_FILE = /\.test\.tsx?$/;
 

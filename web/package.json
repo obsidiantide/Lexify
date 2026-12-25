@@ -13,7 +13,7 @@
     "make-admin": "tsx --env-file-if-exists=.env.local scripts/make-admin.mts",
     "test": "vitest run --project unit",
     "test:rules": "vitest run",
-    "test:emulators": "firebase emulators:exec --only auth,firestore --project demo-lexify \"vitest run --project emulator\"",
+    "test:emulators": "firebase emulators:exec --only auth,firestore,storage --project demo-lexify \"vitest run --project emulator\"",
     "test:e2e": "playwright test"
   },
   "dependencies": {

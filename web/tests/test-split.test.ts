@@ -24,6 +24,7 @@ describe("emulatorTestFiles", () => {
     put("tests/plain.test.ts", "it('adds', () => {});");
     put("tests/store.test.ts", 'process.env.FIRESTORE_EMULATOR_HOST ??= "127.0.0.1:8080";');
     put("tests/nested/auth.test.tsx", 'import x from "y";\nprocess.env.FIREBASE_AUTH_EMULATOR_HOST ??= "127.0.0.1:9099";');
+    put("tests/bucket.test.ts", 'process.env.FIREBASE_STORAGE_EMULATOR_HOST ??= "127.0.0.1:9199";');
     put("tests/helper.ts", 'process.env.FIRESTORE_EMULATOR_HOST ??= "x";');
     put("tests/node_modules/dep.test.ts", 'process.env.FIRESTORE_EMULATOR_HOST ??= "x";');
     put("tests/reads-only.test.ts", "const host = process.env.FIRESTORE_EMULATOR_HOST;\n  process.env.FIRESTORE_EMULATOR_HOST ??= 'nested';");
@@ -31,7 +32,7 @@ describe("emulatorTestFiles", () => {
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
   it("picks test files that point firebase at an emulator, nested ones too", () => {
-    expect(emulatorTestFiles(root)).toEqual(["tests/nested/auth.test.tsx", "tests/store.test.ts"]);
+    expect(emulatorTestFiles(root)).toEqual(["tests/bucket.test.ts", "tests/nested/auth.test.tsx", "tests/store.test.ts"]);
   });
 
   it("ignores helpers, node_modules, and files that only read the variable or set it inside a block", () => {
@@ -43,7 +44,7 @@ describe("emulatorTestFiles", () => {
 
   it("classifies the repository's own emulator tests, including the ones the old exclude list missed", () => {
     const files = emulatorTestFiles(webRoot);
-    for (const f of ["tests/rules.test.ts", "tests/refunds.test.ts", "tests/share-store.test.ts", "tests/scoring-lock.test.ts"]) {
+    for (const f of ["tests/rules.test.ts", "tests/refunds.test.ts", "tests/share-store.test.ts", "tests/scoring-lock.test.ts", "tests/storage-rules.test.ts"]) {
       expect(files).toContain(f);
     }
     expect(files).not.toContain("tests/scoring.test.ts");
@@ -87,18 +88,25 @@ describe("emulator check", () => {
   });
 
   it("names only the emulators that do not answer, at the addresses from the environment", async () => {
-    const env = { FIRESTORE_EMULATOR_HOST: `127.0.0.1:${openPort}`, FIREBASE_AUTH_EMULATOR_HOST: `127.0.0.1:${closedPort}` };
+    const env = {
+      FIRESTORE_EMULATOR_HOST: `127.0.0.1:${openPort}`,
+      FIREBASE_AUTH_EMULATOR_HOST: `127.0.0.1:${closedPort}`,
+      FIREBASE_STORAGE_EMULATOR_HOST: `127.0.0.1:${openPort}`,
+    };
     expect(await missingEmulators(env)).toEqual([`Auth emulator at 127.0.0.1:${closedPort}`]);
-    const both = { FIRESTORE_EMULATOR_HOST: `127.0.0.1:${openPort}`, FIREBASE_AUTH_EMULATOR_HOST: `127.0.0.1:${openPort}` };
-    expect(await missingEmulators(both)).toEqual([]);
+    const noStorage = { ...env, FIREBASE_AUTH_EMULATOR_HOST: `127.0.0.1:${openPort}`, FIREBASE_STORAGE_EMULATOR_HOST: `127.0.0.1:${closedPort}` };
+    expect(await missingEmulators(noStorage)).toEqual([`Storage emulator at 127.0.0.1:${closedPort}`]);
+    const all = { ...env, FIREBASE_AUTH_EMULATOR_HOST: `127.0.0.1:${openPort}` };
+    expect(await missingEmulators(all)).toEqual([]);
   });
 
   it("stops the emulator project with one message that says how to run the tests", async () => {
     const saved = { ...process.env };
     process.env.FIRESTORE_EMULATOR_HOST = `127.0.0.1:${closedPort}`;
     process.env.FIREBASE_AUTH_EMULATOR_HOST = `127.0.0.1:${closedPort}`;
+    process.env.FIREBASE_STORAGE_EMULATOR_HOST = `127.0.0.1:${closedPort}`;
     try {
-      await expect(requireEmulators()).rejects.toThrow(/Firestore emulator at .*Auth emulator at[\s\S]*npm run test:emulators/);
+      await expect(requireEmulators()).rejects.toThrow(/Firestore emulator at .*Auth emulator at .*Storage emulator at[\s\S]*npm run test:emulators/);
     } finally {
       process.env = saved;
     }

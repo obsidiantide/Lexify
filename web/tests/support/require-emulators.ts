@@ -1,9 +1,10 @@
 import { connect } from "node:net";
 
-/** Where the emulator tests expect Firestore and Auth (see firebase.json). */
+/** Where the emulator tests expect Firestore, Auth and Storage (see firebase.json). */
 export const EMULATORS = [
   { name: "Firestore", env: "FIRESTORE_EMULATOR_HOST", fallback: "127.0.0.1:8080" },
   { name: "Auth", env: "FIREBASE_AUTH_EMULATOR_HOST", fallback: "127.0.0.1:9099" },
+  { name: "Storage", env: "FIREBASE_STORAGE_EMULATOR_HOST", fallback: "127.0.0.1:9199" },
 ] as const;
 
 export function parseHost(value: string): { host: string; port: number } {

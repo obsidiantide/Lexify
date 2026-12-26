@@ -1,0 +1,40 @@
+name: Release
+
+# Publishes a GitHub release whenever CHANGELOG.md on main gains a new version heading.
+# The newest "## [x.y.z] - date" section becomes the release notes and the tag is vx.y.z.
+on:
+  push:
+    branches: [main]
+    paths: [CHANGELOG.md]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the newest changelog entry
+        id: notes
+        run: |
+          version=$(grep -m1 -oP '^## \[\K[0-9]+\.[0-9]+\.[0-9]+(?=\])' CHANGELOG.md)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          awk -v v="$version" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on && /^\[[0-9]+\.[0-9]+\.[0-9]+\]: / { next }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          cat notes.md
+      - name: Create the release if the tag is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.notes.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "v$VERSION already released"
+            exit 0
+          fi
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file notes.md --latest

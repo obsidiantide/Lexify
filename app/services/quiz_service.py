@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app.database.models import User, UserWord, Word
+from app.services.activity_service import activity_service
 from app.services.srs_service import (
     PASSING_QUALITY,
     QUALITY_FUZZY,
@@ -322,6 +323,10 @@ class QuizService:
         A pass (quality >= 3) moves the word 1, 6, then interval x EF days
         ahead. A fail resets the SM-2 state and brings the word back after
         WRONG_INTERVAL, so it is relearned the same day.
+
+        The answer is also counted in today's activity rollup and streak.
+        That happens here, not in the callers, so a review in the Telegram
+        chat counts exactly like one in the Mini App or on the website.
         """
         now = _now_utc()
 
@@ -350,6 +355,12 @@ class QuizService:
             state.repetitions,
         )
 
+        await activity_service.record(
+            session,
+            user,
+            reviews=1,
+            correct=1 if quality >= PASSING_QUALITY else 0,
+        )
         await session.flush()
         return user_word
 

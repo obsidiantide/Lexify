@@ -4,8 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import CabinetError from "@/app/[locale]/(app)/app/error";
 import CabinetLoading from "@/app/[locale]/(app)/app/loading";
 import SkillLoading from "@/app/[locale]/(app)/app/[skill]/loading";
+import AdminError from "@/app/[locale]/(admin)/admin/error";
+import AdminLoading from "@/app/[locale]/(admin)/admin/loading";
+import { AdminI18nProvider } from "@/components/admin/AdminI18n";
 import { I18nProvider } from "@/components/i18n";
 import { PageLoading } from "@/components/PageLoading";
+import adminAz from "@/messages/admin/az";
 import az from "@/messages/az";
 import en from "@/messages/en";
 import ru from "@/messages/ru";
@@ -68,5 +72,23 @@ describe("cabinet boundaries", () => {
     const error = new Error("x");
     render(<CabinetError error={error} retry={retry} />, "ru");
     expect(seen).toEqual([{ error, retry, variant: "panel", homeHref: "/ru/app", homeLabel: ru.cabinet.nav.overview }]);
+  });
+});
+
+describe("admin boundaries", () => {
+  it("waits with the shared placeholder", () => {
+    expect(render(<AdminLoading />)).toMatch(/^<div role="status"/);
+  });
+
+  it("shows a failed admin page as a panel that leads back to the admin overview", () => {
+    const retry = vi.fn();
+    const error = new Error("x");
+    render(
+      <AdminI18nProvider messages={adminAz}>
+        <AdminError error={error} retry={retry} />
+      </AdminI18nProvider>,
+      "az",
+    );
+    expect(seen).toEqual([{ error, retry, variant: "panel", homeHref: "/az/admin", homeLabel: adminAz.nav.overview }]);
   });
 });

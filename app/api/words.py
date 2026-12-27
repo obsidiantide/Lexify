@@ -18,6 +18,7 @@ from app.api.schemas import (
     WordResponse,
 )
 from app.database.models import User, UserWord, Word
+from app.database.text_match import ilike_contains
 from app.services.activity_service import activity_service
 from app.services.groq_service import ReverseTranslation
 from app.services.word_service import word_service
@@ -77,8 +78,9 @@ async def get_my_words(
     if search:
         search_clean = search.strip()
         if search_clean:
-            pattern = f"%{search_clean}%"
-            stmt = stmt.where(or_(Word.word.ilike(pattern), Word.translation.ilike(pattern)))
+            stmt = stmt.where(
+                or_(ilike_contains(Word.word, search_clean), ilike_contains(Word.translation, search_clean))
+            )
 
     if level:
         stmt = stmt.where(Word.level == level.upper())

@@ -19,7 +19,6 @@ from app.api.schemas import (
 )
 from app.database.models import User, UserWord, Word
 from app.database.text_match import ilike_contains
-from app.services.activity_service import activity_service
 from app.services.groq_service import ReverseTranslation
 from app.services.word_service import word_service
 
@@ -152,9 +151,6 @@ async def lookup_word(
     )
     user_word = uw_result.scalar_one_or_none()
 
-    if created:
-        await activity_service.record(db, current_user, words_added=1)
-
     return LookupResponse(
         kind="word", created=created, word=serialize_word(result, user_word)
     )
@@ -181,9 +177,6 @@ async def add_words(
         except Exception as exc:  # one bad word shouldn't fail the whole batch
             logger.warning("Failed to add word '%s' for user %d: %s", text, current_user.id, exc)
             failed.append(text)
-
-    if added:
-        await activity_service.record(db, current_user, words_added=added)
 
     return AddWordsResponse(added=added, already_known=already_known, failed=failed)
 

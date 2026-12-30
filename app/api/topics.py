@@ -10,7 +10,6 @@ from app.api.deps import get_current_user, get_db
 from app.api.schemas import AddWordsResponse, TopicPack
 from app.bot.topics import TOPIC_KEYS, TOPIC_PACKS
 from app.database.models import User, UserWord, Word
-from app.services.activity_service import activity_service
 from app.services.word_service import word_service
 
 logger = logging.getLogger(__name__)
@@ -85,8 +84,5 @@ async def add_topic_pack(
         except Exception as exc:
             logger.warning("Topic pack '%s': failed on '%s': %s", name, text, exc)
             failed.append(text)
-
-    if added:
-        await activity_service.record(db, current_user, words_added=added)
 
     return AddWordsResponse(added=added, already_known=already_known, failed=failed)

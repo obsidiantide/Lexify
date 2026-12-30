@@ -4,6 +4,7 @@ import { BandRing } from "@/components/charts/BandRing";
 import { BarChart } from "@/components/charts/BarChart";
 import { BarList } from "@/components/charts/BarList";
 import { CriteriaGrid, MarkedEssay, StrengthsTips } from "@/components/review/Feedback";
+import { answerFluency, FluencyCard } from "@/components/review/Fluency";
 import { PrintButton } from "@/components/review/PrintButton";
 import { ShareButton } from "@/components/review/ShareButton";
 import { SkillIcon } from "@/components/SkillIcon";
@@ -11,6 +12,7 @@ import { skillColor } from "@/lib/band";
 import { questionsOf, type DiagnosticTask } from "@/lib/diagnostic/types";
 import { fmt } from "@/lib/i18n/format";
 import type { Messages } from "@/messages/en";
+import { fluencyReport } from "@/lib/speaking/fluency";
 import { countWords } from "@/lib/words";
 import type { Attempt } from "@/server/attempts/types";
 
@@ -43,6 +45,9 @@ export function AttemptReview({
   const writingFb = attempt.writing?.feedback;
   const speakingFb = attempt.speaking?.feedback;
   const demo = (writingFb && Object.values(writingFb).some((f) => f?.demo)) || speakingFb?.demo;
+  const recordings = Object.values(attempt.recordings ?? {}).sort((a, b) => a.part - b.part || a.index - b.index);
+  // Demo transcripts are invented text of a plausible length, so measures of them would mean nothing.
+  const fluency = speakingFb && !speakingFb.demo ? fluencyReport(recordings.map((r) => ({ ...r, transcript: r.transcript ?? "" }))) : null;
 
   return (
     <div className={inCabinet ? "max-w-4xl" : "container-page max-w-4xl py-10 sm:py-14"}>
@@ -145,17 +150,17 @@ export function AttemptReview({
         <section className="mt-10 space-y-6">
           <CriteriaGrid criteria={speakingFb.criteria} m={m} color={c.fg} />
           <StrengthsTips strengths={speakingFb.strengths} tips={speakingFb.tips} m={m} />
+          {fluency && <FluencyCard overall={fluency.overall} m={m} color={c.fg} />}
           <div className="card divide-y divide-line">
             <h2 className="p-5 font-bold">{r.yourAnswers}</h2>
-            {Object.values(attempt.recordings ?? {})
-              .sort((a, b) => a.part - b.part || a.index - b.index)
-              .map((rec) => (
-                <div key={`${rec.part}-${rec.index}`} className="p-5 text-sm">
-                  <p className="text-xs font-bold uppercase tracking-wider text-muted">{fmt(m.diag.speaking.part, { n: rec.part })} · {Math.round(rec.durationSec)} s</p>
-                  <p className="mt-1 font-semibold">{rec.question}</p>
-                  <p className="mt-2 leading-6 text-muted">{rec.transcript}</p>
-                </div>
-              ))}
+            {recordings.map((rec, i) => (
+              <div key={`${rec.part}-${rec.index}`} className="p-5 text-sm">
+                <p className="text-xs font-bold uppercase tracking-wider text-muted">{fmt(m.diag.speaking.part, { n: rec.part })} · {Math.round(rec.durationSec)} s</p>
+                <p className="mt-1 font-semibold">{rec.question}</p>
+                <p className="mt-2 leading-6 text-muted">{rec.transcript}</p>
+                {fluency && <p className="mt-2 text-xs font-semibold text-muted">{answerFluency(fluency.answers[i], m)}</p>}
+              </div>
+            ))}
           </div>
         </section>
       )}

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import type { Timestamp } from "firebase-admin/firestore";
-import { buildInsights } from "@/server/insights";
+import { buildInsights, buildTips } from "@/server/insights";
 import type { AttemptWithId } from "@/server/practice/service";
 import type { Skill } from "@/lib/types";
 import type { SpeakingFeedback, WritingFeedback } from "@/server/ai/types";
@@ -189,5 +189,79 @@ describe("buildInsights: question types and criteria", () => {
       }),
     ]);
     expect(ins.skills.writing.criteria.map((c) => c.key).sort()).toEqual(["CC", "GRA", "LR", "TR"]);
+  });
+});
+
+describe("buildTips", () => {
+  const lesson = (id: string) => ({ id, title: `Lesson ${id}`, done: 1, total: 5 });
+
+  it("suggests the diagnostic to a new learner, then practice and lessons", () => {
+    const tips = buildTips(buildInsights([]), { diagnosticDone: false, nextLesson: { reading: lesson("r1") } });
+    expect(tips).toEqual([
+      { kind: "diagnostic" },
+      { kind: "practice", skill: "reading" },
+      { kind: "lesson", skill: "reading", lessonId: "r1", title: "Lesson r1", done: 1, total: 5 },
+      { kind: "practice", skill: "listening" },
+      { kind: "practice", skill: "writing" },
+    ]);
+  });
+
+  it("starts from the weakest skill and orders skills by current band, unscored ones last", () => {
+    // Diagnostics only, so every skill still gets a "try practice" tip.
+    const ins = buildInsights([attempt("writing", 7, 1, { kind: "diagnostic" }), attempt("speaking", 5, 1, { kind: "diagnostic" })]);
+    const tips = buildTips(ins, { diagnosticDone: true, nextLesson: {} });
+    expect(tips[0]).toEqual({ kind: "weakest", skill: "speaking", band: 5 });
+    expect(tips.slice(1)).toEqual([
+      { kind: "practice", skill: "speaking" },
+      { kind: "practice", skill: "writing" },
+      { kind: "practice", skill: "reading" },
+      { kind: "practice", skill: "listening" },
+    ]);
+  });
+
+  it("points at a weak question type only below 75% and with at least two questions", () => {
+    const tipsFor = (correct: number, total: number) =>
+      buildTips(buildInsights([attempt("reading", 6, 1, { result: perType({ Gaps: [correct, total] }) })]), {
+        diagnosticDone: true,
+        nextLesson: {},
+        only: "reading",
+      }).filter((t) => t.kind === "type");
+    expect(tipsFor(2, 4)).toEqual([{ kind: "type", skill: "reading", label: "Gaps", pct: 50 }]);
+    expect(tipsFor(3, 4)).toEqual([]); // exactly 75%
+    expect(tipsFor(0, 1)).toEqual([]); // one question says little
+  });
+
+  it("names the weakest criterion of a skill", () => {
+    const ins = buildInsights([
+      attempt("writing", 6, 1, {
+        writing: { feedback: { task2: writingFb([["TR", 6], ["CC", 5], ["LR", 6.5], ["GRA", 7]]) }, wordCounts: {} },
+      }),
+    ]);
+    const tips = buildTips(ins, { diagnosticDone: true, nextLesson: {}, only: "writing" });
+    expect(tips).toEqual([{ kind: "criterion", skill: "writing", key: "CC", band: 5 }]);
+  });
+
+  it("keeps a skill dashboard to its own skill, without the diagnostic or weakest-skill tips", () => {
+    const ins = buildInsights([attempt("speaking", 4, 1)]);
+    const tips = buildTips(ins, { diagnosticDone: false, nextLesson: { reading: lesson("r1"), listening: lesson("l1") }, only: "listening" });
+    expect(tips).toEqual([
+      { kind: "practice", skill: "listening" },
+      { kind: "lesson", skill: "listening", lessonId: "l1", title: "Lesson l1", done: 1, total: 5 },
+    ]);
+  });
+
+  it("shows at most five tips on the main page, the most useful first", () => {
+    const nextLesson = { reading: lesson("r"), listening: lesson("l"), writing: lesson("w"), speaking: lesson("s") };
+    const tips = buildTips(buildInsights([]), { diagnosticDone: false, nextLesson });
+    expect(tips.map((t) => t.kind)).toEqual(["diagnostic", "practice", "lesson", "practice", "lesson"]);
+  });
+
+  it("gives a skill page a weak type and the next lesson, but no practice tip after practice", () => {
+    const ins = buildInsights([
+      attempt("reading", 6, 1, { kind: "diagnostic", result: perType({ Gaps: [1, 4] }) }),
+      attempt("reading", 6, 2, { result: perType({ Gaps: [1, 4] }) }),
+    ]);
+    const tips = buildTips(ins, { diagnosticDone: true, nextLesson: { reading: lesson("r") }, only: "reading" });
+    expect(tips.map((t) => t.kind)).toEqual(["type", "lesson"]);
   });
 });

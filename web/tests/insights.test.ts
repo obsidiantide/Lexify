@@ -4,6 +4,7 @@ import type { Timestamp } from "firebase-admin/firestore";
 import { buildInsights } from "@/server/insights";
 import type { AttemptWithId } from "@/server/practice/service";
 import type { Skill } from "@/lib/types";
+import type { SpeakingFeedback, WritingFeedback } from "@/server/ai/types";
 
 // buildInsights only calls toMillis() on timestamps, so a stub is enough.
 const ts = (ms: number) => ({ toMillis: () => ms }) as Timestamp;
@@ -99,5 +100,94 @@ describe("buildInsights: bands and history", () => {
   it("names the skill with the lowest current band as the weakest, first skill on a tie", () => {
     expect(buildInsights([attempt("speaking", 5, 1), attempt("reading", 7, 1)]).weakest).toBe("speaking");
     expect(buildInsights([attempt("writing", 6, 1), attempt("listening", 6, 1)]).weakest).toBe("listening");
+  });
+});
+
+const perType = (entries: Record<string, [number, number]>) => ({
+  raw: 0,
+  total: 0,
+  scaled40: 0,
+  band: 0,
+  perQuestion: {},
+  perType: Object.fromEntries(Object.entries(entries).map(([label, [correct, total]]) => [label, { correct, total }])),
+});
+
+type WritingKey = WritingFeedback["criteria"][number]["key"];
+type SpeakingKey = SpeakingFeedback["criteria"][number]["key"];
+
+const writingFb = (criteria: [WritingKey, number][]): WritingFeedback => ({
+  band: 6,
+  criteria: criteria.map(([key, band]) => ({ key, band, comment: "" })),
+  strengths: [],
+  tips: [],
+  errors: [],
+});
+
+const speakingFb = (criteria: [SpeakingKey, number][]): SpeakingFeedback => ({
+  valid: true,
+  band: 6,
+  criteria: criteria.map(([key, band]) => ({ key, band, comment: "" })),
+  strengths: [],
+  tips: [],
+});
+
+describe("buildInsights: question types and criteria", () => {
+  it("sums question-type accuracy over every attempt and lists the weakest first", () => {
+    const ins = buildInsights([
+      attempt("reading", 6, 1, { result: perType({ "True/False/Not Given": [1, 4], "Matching headings": [3, 4] }) }),
+      attempt("reading", 6, 2, { result: perType({ "True/False/Not Given": [2, 2] }) }),
+      attempt("reading", 6, 3),
+      attempt("reading", 6, 4),
+    ]);
+    // The first attempt is no longer among the recent three but still counts here.
+    expect(ins.skills.reading.types).toEqual([
+      { label: "True/False/Not Given", pct: 50, total: 6 },
+      { label: "Matching headings", pct: 75, total: 4 },
+    ]);
+  });
+
+  it("reports 0% for a question type with no questions instead of dividing by zero", () => {
+    const ins = buildInsights([attempt("listening", 5, 1, { result: perType({ "Map labelling": [0, 0] }) })]);
+    expect(ins.skills.listening.types).toEqual([{ label: "Map labelling", pct: 0, total: 0 }]);
+  });
+
+  it("averages Writing criteria over both tasks and merges Task Achievement into Task Response", () => {
+    const ins = buildInsights([
+      attempt("writing", 6, 1, {
+        writing: {
+          feedback: {
+            task1: writingFb([["TA", 5], ["CC", 6], ["LR", 6], ["GRA", 7]]),
+            task2: writingFb([["TR", 6], ["CC", 6], ["LR", 7], ["GRA", 7]]),
+          },
+          wordCounts: {},
+        },
+      }),
+    ]);
+    expect(ins.skills.writing.criteria).toEqual([
+      { key: "TR", band: 5.5 },
+      { key: "CC", band: 6 },
+      { key: "LR", band: 6.5 },
+      { key: "GRA", band: 7 },
+    ]);
+  });
+
+  it("takes Speaking criteria from the three most recent attempts only", () => {
+    const spoken = (fc: number, day: number) =>
+      attempt("speaking", 6, day, {
+        speaking: { feedback: speakingFb([["FC", fc], ["LR", 6], ["GRA", 6], ["P", 6]]) },
+      });
+    const ins = buildInsights([spoken(3, 1), spoken(7, 2), spoken(7, 3), spoken(7, 4)]);
+    const fc = ins.skills.speaking.criteria.find((c) => c.key === "FC");
+    expect(fc?.band).toBe(7); // the old 3 from day 1 is out of the window
+    expect(ins.skills.speaking.criteria.at(-1)?.key).toBe("FC");
+  });
+
+  it("skips a Writing task without feedback", () => {
+    const ins = buildInsights([
+      attempt("writing", 6, 1, {
+        writing: { feedback: { task2: writingFb([["TR", 6], ["CC", 6], ["LR", 6], ["GRA", 6]]) }, wordCounts: {} },
+      }),
+    ]);
+    expect(ins.skills.writing.criteria.map((c) => c.key).sort()).toEqual(["CC", "GRA", "LR", "TR"]);
   });
 });

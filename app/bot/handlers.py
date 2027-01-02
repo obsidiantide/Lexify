@@ -64,8 +64,11 @@ from app.database.session import async_session_factory
 from app.services.groq_service import ReverseTranslation
 from app.services.ask_service import ask_service
 from app.services.ielts_service import ielts_service
-from app.services.collocation_library_service import collocation_library_service
-from app.services.quiz_service import quiz_service
+from app.services.collocation_library_service import (
+    LIBRARY_PAGE_SIZE as COLLOC_LIBRARY_PAGE_SIZE,
+    collocation_library_service,
+)
+from app.services.quiz_service import LIBRARY_PAGE_SIZE as WORD_LIBRARY_PAGE_SIZE, quiz_service
 from app.services.srs_service import (
     PASSING_QUALITY,
     QUALITY_RECOGNISED,
@@ -202,17 +205,7 @@ async def library_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
 async def library_page_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle library pagination button presses."""
-    query = update.callback_query
-    await query.answer()
-
-    try:
-        page = int(query.data.split(":")[1])
-    except (IndexError, ValueError):
-        page = 0
-
-    user = update.effective_user
-    ui_lang = await _get_ui_lang(user.id)
-    await _send_library_page(query.message, user.id, page=page, edit=True, ui_lang=ui_lang)
+    await _turn_library_page(update, _send_library_page)
 
 
 async def _send_library_page(
@@ -225,32 +218,20 @@ async def _send_library_page(
         lib_page = await quiz_service.get_library_page(session, telegram_id, page)
         await session.commit()
 
-    if lib_page.total_words == 0:
-        text = t("library_empty")
-        if edit:
-            await message.edit_text(text, parse_mode=ParseMode.HTML)
-        else:
-            await message.reply_text(text, parse_mode=ParseMode.HTML)
-        return
-
-    lines = [
-        t("library_title", count=str(lib_page.total_words)) + "\n",
+    entries = [
+        (_h(word.word), f"🌐 {_h(word.translation)}\n    💬 <i>{_h(word.example)}</i>")
+        for word, _ in lib_page.items
     ]
-
-    for i, (word, uw) in enumerate(lib_page.items, start=page * 5 + 1):
-        lines.append(
-            f"<b>{i}. {_h(word.word)}</b>\n"
-            f"    🌐 {_h(word.translation)}\n"
-            f"    💬 <i>{_h(word.example)}</i>"
-        )
-
-    text = "\n\n".join(lines)
-    keyboard = library_pagination_keyboard(lib_page.page, lib_page.total_pages)
-
-    if edit:
-        await message.edit_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
-    else:
-        await message.reply_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
+    await _show_library_page(
+        message,
+        edit=edit,
+        total=lib_page.total_words,
+        first_number=page * WORD_LIBRARY_PAGE_SIZE + 1,
+        entries=entries,
+        title=t("library_title", count=str(lib_page.total_words)),
+        empty_text=t("library_empty"),
+        keyboard=library_pagination_keyboard(lib_page.page, lib_page.total_pages),
+    )
 
 
 # ─── /mycollocations ────────────────────────────────────────────────────────
@@ -265,17 +246,7 @@ async def mycollocations_handler(update: Update, context: ContextTypes.DEFAULT_T
 
 async def colloc_library_page_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle /mycollocations pagination button presses."""
-    query = update.callback_query
-    await query.answer()
-
-    try:
-        page = int(query.data.split(":")[1])
-    except (IndexError, ValueError):
-        page = 0
-
-    user = update.effective_user
-    ui_lang = await _get_ui_lang(user.id)
-    await _send_colloc_library_page(query.message, user.id, page=page, edit=True, ui_lang=ui_lang)
+    await _turn_library_page(update, _send_colloc_library_page)
 
 
 async def _send_colloc_library_page(
@@ -288,26 +259,71 @@ async def _send_colloc_library_page(
         lib_page = await collocation_library_service.get_library_page(session, telegram_id, page)
         await session.commit()
 
-    if lib_page.total_items == 0:
-        text = t("mycolloc_empty")
-        if edit:
-            await message.edit_text(text, parse_mode=ParseMode.HTML)
-        else:
-            await message.reply_text(text, parse_mode=ParseMode.HTML)
+    entries = [
+        (
+            _h(coll.phrase),
+            f"🌐 {_h(coll.translation)}" if coll.translation else t("mycolloc_no_translation"),
+        )
+        for coll, _ in lib_page.items
+    ]
+    await _show_library_page(
+        message,
+        edit=edit,
+        total=lib_page.total_items,
+        first_number=page * COLLOC_LIBRARY_PAGE_SIZE + 1,
+        entries=entries,
+        title=t("mycolloc_title", count=str(lib_page.total_items)),
+        empty_text=t("mycolloc_empty"),
+        keyboard=colloc_library_pagination_keyboard(lib_page.page, lib_page.total_pages),
+    )
+
+
+# ─── Shared library paging ──────────────────────────────────────────────────
+# /library and /mycollocations show the same kind of numbered, paged list; only
+# the service they read from and how one entry looks differ.
+
+async def _turn_library_page(update: Update, send_page) -> None:
+    """Answer a pagination button and redraw that page in the same message."""
+    query = update.callback_query
+    await query.answer()
+
+    try:
+        page = int(query.data.split(":")[1])
+    except (IndexError, ValueError):
+        page = 0
+
+    user = update.effective_user
+    ui_lang = await _get_ui_lang(user.id)
+    await send_page(query.message, user.id, page=page, edit=True, ui_lang=ui_lang)
+
+
+async def _show_library_page(
+    message,
+    *,
+    edit: bool,
+    total: int,
+    first_number: int,
+    entries: list[tuple[str, str]],
+    title: str,
+    empty_text: str,
+    keyboard,
+) -> None:
+    """Send (or edit in) one numbered page, or ``empty_text`` when ``total`` is 0.
+
+    ``entries`` are (label, details) pairs of already-escaped HTML: the label
+    is shown in bold after its number, the details indented on the next line.
+    """
+    send = message.edit_text if edit else message.reply_text
+
+    if total == 0:
+        await send(empty_text, parse_mode=ParseMode.HTML)
         return
 
-    lines = [t("mycolloc_title", count=str(lib_page.total_items)) + "\n"]
-    for i, (coll, link) in enumerate(lib_page.items, start=page * 5 + 1):
-        translation = f"🌐 {_h(coll.translation)}" if coll.translation else t("mycolloc_no_translation")
-        lines.append(f"<b>{i}. {_h(coll.phrase)}</b>\n    {translation}")
-
+    lines = [title + "\n"]
+    for number, (label, details) in enumerate(entries, start=first_number):
+        lines.append(f"<b>{number}. {label}</b>\n    {details}")
     text = "\n\n".join(lines)
-    keyboard = colloc_library_pagination_keyboard(lib_page.page, lib_page.total_pages)
-
-    if edit:
-        await message.edit_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
-    else:
-        await message.reply_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
+    await send(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
 
 
 # ─── /language ────────────────────────────────────────────────────────────────

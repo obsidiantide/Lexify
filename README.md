@@ -3,6 +3,8 @@
 **A multilingual Telegram bot for learning vocabulary, powered by Groq AI with themed word packs and spaced repetition.**
 
 > The IELTS website and learning platform lives in [`web/`](web/README.md): how to run it, deploy it and add content is described there.
+>
+> **Live:** [landing page](https://lexify-home.vercel.app) (source in [`landing/`](landing/README.md)) · [platform](https://lexify-eight.vercel.app)
 
 ---
 

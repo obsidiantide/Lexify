@@ -1,0 +1,16 @@
+{
+  "name": "lexify-landing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/onest": "^6.0.2",
+    "@fontsource/instrument-serif": "^6.0.1",
+    "esbuild": "^0.28.2",
+    "parse5": "^8.1.1",
+    "preact": "^11.3.0",
+    "preact-render-to-string": "^6.8.4"
+  }
+}

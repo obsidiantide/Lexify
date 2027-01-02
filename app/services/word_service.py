@@ -4,6 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.models import User, UserWord, Word
+from app.database.text_match import ilike_exact
 from app.database.session import async_session_factory
 from app.services.activity_service import activity_service
 from app.services.groq_service import WordExplanation, ReverseTranslation, groq_service
@@ -30,7 +31,7 @@ class WordService:
 
     async def find_word(self, session: AsyncSession, text: str, language: str = "Russian") -> Word | None:
         """Look up a word in the dictionary by text and language (case-insensitive)."""
-        stmt = select(Word).where(Word.word.ilike(text.strip()), Word.language == language)
+        stmt = select(Word).where(ilike_exact(Word.word, text), Word.language == language)
         result = await session.execute(stmt)
         return result.scalar_one_or_none()
 
@@ -233,7 +234,7 @@ class WordService:
         stmt = (
             select(UserWord)
             .join(Word)
-            .where(UserWord.user_id == user.id, Word.word.ilike(word_text.strip()))
+            .where(UserWord.user_id == user.id, ilike_exact(Word.word, word_text))
         )
         result = await session.execute(stmt)
         user_word = result.scalar_one_or_none()

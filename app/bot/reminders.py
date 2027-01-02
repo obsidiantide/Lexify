@@ -10,6 +10,7 @@ from telegram.ext import ContextTypes
 
 from app.bot.i18n_simple import get_translator
 from app.database.models import User, UserWord, Word
+from app.database.text_match import ilike_exact
 from app.database.session import async_session_factory
 
 logger = logging.getLogger(__name__)
@@ -88,7 +89,7 @@ async def word_of_the_day(context: ContextTypes.DEFAULT_TYPE) -> None:
                 # Check if the user already has this word
                 existing = await session.execute(
                     select(Word).where(
-                        Word.word.ilike(chosen_word),
+                        ilike_exact(Word.word, chosen_word),
                         Word.language == user.language,
                     )
                 )

@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app.database.models import Collocation, User, UserCollocation
+from app.database.text_match import ilike_exact
 from app.services.quiz_service import WRONG_INTERVAL
 from app.services.srs_service import PASSING_QUALITY, apply_review
 from app.services.word_service import word_service
@@ -90,7 +91,7 @@ class CollocationLibraryService:
         self, session: AsyncSession, phrase: str, learning_language: str
     ) -> Collocation | None:
         stmt = select(Collocation).where(
-            Collocation.phrase.ilike(phrase.strip()),
+            ilike_exact(Collocation.phrase, phrase),
             Collocation.learning_language == learning_language,
         )
         result = await session.execute(stmt)
@@ -177,7 +178,7 @@ class CollocationLibraryService:
         stmt = (
             select(UserCollocation)
             .join(Collocation)
-            .where(UserCollocation.user_id == user.id, Collocation.phrase.ilike(phrase_text.strip()))
+            .where(UserCollocation.user_id == user.id, ilike_exact(Collocation.phrase, phrase_text))
         )
         result = await session.execute(stmt)
         link = result.scalar_one_or_none()
